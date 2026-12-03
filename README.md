@@ -1,5 +1,22 @@
 # new_frontend
 
+## Работа с новым Django backend
+
+Vue 3 / Vite. Для этой версии нужны Node.js 22.12+ и npm 10+.
+
+```sh
+npm ci
+npm test
+npm run build
+npm run dev
+```
+
+Настройки перечислены в `.env.example`. По умолчанию HTTP API и WebSocket используют origin открытой страницы: не нужно встраивать IP сервера в JavaScript. В разработке Vite проксирует запросы к `BACKEND_PROXY_TARGET` (по умолчанию `http://127.0.0.1:8000`); Docker Compose задаёт `http://backend:8000`. Если API размещён на другом origin, задать полный `VITE_BACKEND_API_URL` и разрешить origin фронтенда в Django CORS.
+
+`Dockerfile-prod` собирает приложение с проверкой TypeScript и отдаёт статические файлы через nginx. Внешний nginx направляет `/api/`, `/chat/`, `/ws/` в backend, а `/auth/callback/` — во Vue. Прямое открытие страниц курсов и OAuth callback поддерживается SPA fallback.
+
+HTTP-запросы и переподключение чата используют общее обновление JWT. Сохраняются оба токена при ротации; выход или смена аккаунта отменяют применение старого ответа. Вкладки координируются через Web Locks, а на HTTP-стенде — через IndexedDB. Для браузерной сессии нужны доступные localStorage и, при отсутствии Web Locks, IndexedDB.
+
 This template should help get you started developing with Vue 3 in Vite.
 
 ## Recommended IDE Setup
