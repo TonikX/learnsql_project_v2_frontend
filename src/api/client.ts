@@ -1,12 +1,17 @@
 import { BadRequestError, ConnectionError, NotFoundError, ServerError, extractApiErrorMessage } from '@/errors/network'
 import axios, { AxiosError, type AxiosInstance, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
+import { backendUrl } from '@/config/backend'
+import type { AccessTokenResponse } from '@/types/userTypes'
+import { ensureSessionId, getSessionId } from './session'
+import { withRefreshLock } from './refreshLock'
 
-const apiUrl: string = import.meta.env.VITE_BACKEND_API_URL ?? 'http://localhost:8000'
+const apiUrl = backendUrl
 const accessStorageKey = 'access_token'
 const refreshStorageKey = 'refresh_token'
 
 type RetriableRequestConfig = InternalAxiosRequestConfig & {
     _retry?: boolean
+    _sessionId?: string | null
 }
 
 const publicEndpoints = new Set([
@@ -44,26 +49,29 @@ const refreshClient: AxiosInstance = axios.create({
     timeout: 15000,
 })
 
-let refreshPromise: Promise<string> | null = null
+const refreshPromises = new Map<string, Promise<AccessTokenResponse>>()
+class SessionChangedError extends Error {}
 
 function getStoredToken(key: string): string | null {
     if (typeof window === 'undefined') return null
     return window.localStorage.getItem(key)
 }
 
-function setStoredAccessToken(token: string) {
-    if (typeof window !== 'undefined') {
-        window.localStorage.setItem(accessStorageKey, token)
+async function applySessionTokens(id: string, tokens?: AccessTokenResponse) {
+    const { useAuthStore } = await import('@/stores/authStore')
+    if (getSessionId() !== id) throw new SessionChangedError('Session changed during refresh')
+    const current = {
+        access: tokens?.access ?? getStoredToken(accessStorageKey)!,
+        refresh: tokens?.refresh ?? getStoredToken(refreshStorageKey)!,
     }
+    if (!current.access || !current.refresh) throw new SessionChangedError('Session ended')
+    useAuthStore().setTokens(current, false)
+    return current
 }
 
-async function syncAuthStoreAccessToken(token: string) {
+async function logoutAfterRefreshFailure(session: string | null) {
     const { useAuthStore } = await import('@/stores/authStore')
-    useAuthStore().setTokens({ access: token })
-}
-
-async function logoutAfterRefreshFailure() {
-    const { useAuthStore } = await import('@/stores/authStore')
+    if (getSessionId() !== session) return
     useAuthStore().logout()
 
     if (typeof window === 'undefined') return
@@ -76,35 +84,39 @@ async function logoutAfterRefreshFailure() {
     window.location.assign(`/login${redirect}`)
 }
 
-async function refreshAccessToken(): Promise<string> {
-    if (!refreshPromise) {
-        refreshPromise = (async () => {
-            const refresh = getStoredToken(refreshStorageKey)
-            if (!refresh) {
-                throw new Error('Missing refresh token')
-            }
-
-            const response = await refreshClient.post<{ access: string }>('/api/token/refresh/', {
-                refresh,
-            })
-
-            setStoredAccessToken(response.data.access)
-            await syncAuthStoreAccessToken(response.data.access)
-            return response.data.access
-        })().finally(() => {
-            refreshPromise = null
-        })
+export async function refreshSession(): Promise<AccessTokenResponse> {
+    const refresh = getStoredToken(refreshStorageKey)
+    if (!refresh) throw new Error('Missing refresh token')
+    const id = ensureSessionId()
+    const existing = refreshPromises.get(id)
+    if (existing) return existing
+    const execute = async () => {
+        if (getSessionId() !== id) throw new SessionChangedError('Session changed')
+        // Another tab may already have rotated while we waited for its lock.
+        if (getStoredToken(refreshStorageKey) !== refresh) return applySessionTokens(id)
+        try {
+            const response = await refreshClient.post<AccessTokenResponse>('/api/token/refresh/', { refresh })
+            if (getSessionId() !== id) throw new SessionChangedError('Session changed')
+            if (getStoredToken(refreshStorageKey) !== refresh) return applySessionTokens(id)
+            return applySessionTokens(id, response.data)
+        } catch (error) {
+            if (getSessionId() !== id) throw new SessionChangedError('Session changed')
+            if (getStoredToken(refreshStorageKey) !== refresh) return applySessionTokens(id)
+            throw error
+        }
     }
-
-    return refreshPromise
+    const promise = withRefreshLock(execute).finally(() => refreshPromises.delete(id))
+    refreshPromises.set(id, promise)
+    return promise
 }
 
 apiClient.interceptors.request.use(
-    (config: InternalAxiosRequestConfig) => {
+    (config: RetriableRequestConfig) => {
         const token = getStoredToken(accessStorageKey)
 
         if (token && !isPublicEndpoint(config.url)) {
             config.headers.Authorization = `Bearer ${token}`
+            config._sessionId = ensureSessionId()
         }
 
         return config
@@ -133,13 +145,18 @@ apiClient.interceptors.response.use(
 
         if (shouldRefresh) {
             originalRequest._retry = true
+            const session = originalRequest._sessionId ?? null
+            if (session !== getSessionId()) return Promise.reject(new SessionChangedError('Session changed'))
 
             try {
-                const access = await refreshAccessToken()
-                originalRequest.headers.Authorization = `Bearer ${access}`
+                const tokens = await refreshSession()
+                if (session !== getSessionId()) throw new SessionChangedError('Session changed')
+                originalRequest.headers.Authorization = `Bearer ${tokens.access}`
                 return apiClient(originalRequest)
             } catch (refreshError) {
-                await logoutAfterRefreshFailure()
+                if (!(refreshError instanceof SessionChangedError) && session === getSessionId()) {
+                    await logoutAfterRefreshFailure(session)
+                }
                 return Promise.reject(refreshError)
             }
         }

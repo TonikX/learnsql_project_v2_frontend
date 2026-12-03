@@ -2,6 +2,8 @@ import { computed, ref } from 'vue'
 import { defineStore, storeToRefs } from 'pinia'
 import { BadRequestError, ConnectionError, ServerError, extractApiErrorMessage, getApiErrorStatus } from '@/errors/network'
 import { authService } from '@/services/authService'
+import { refreshSession } from '@/api/client'
+import { endSession, startSession } from '@/api/session'
 import { useUserStore } from '@/stores/userStore'
 import { useTaskStore } from '@/stores/taskStore'
 import { useCoursesStore } from '@/stores/courseStore'
@@ -168,14 +170,15 @@ export const useAuthStore = defineStore('auth', () => {
 
     const isAuth = computed(() => !!accessToken.value)
 
-    function setTokens(tokens: TokenPair | AccessTokenResponse) {
+    function setTokens(tokens: TokenPair | AccessTokenResponse, newSession = true) {
+        if (newSession && tokens.refresh) startSession()
         accessToken.value = tokens.access
 
         if (typeof window !== 'undefined') {
             window.localStorage.setItem(accessStorageKey, tokens.access)
         }
 
-        if ('refresh' in tokens) {
+        if (tokens.refresh) {
             refreshToken.value = tokens.refresh
 
             if (typeof window !== 'undefined') {
@@ -185,6 +188,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     function clearTokens() {
+        endSession()
         accessToken.value = null
         refreshToken.value = null
 
@@ -283,9 +287,7 @@ export const useAuthStore = defineStore('auth', () => {
     async function refreshAccessToken() {
         if (!refreshToken.value) return null
 
-        const token = await authService.refresh({ refresh: refreshToken.value })
-        setTokens(token)
-        return token
+        return refreshSession()
     }
 
     async function verifyToken() {

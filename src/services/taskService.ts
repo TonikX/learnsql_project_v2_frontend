@@ -18,7 +18,7 @@ class TaskService {
     constructor(public api: AxiosInstance) {}
 
     async getTaskById(courseId: number, taskId: number): Promise<Task> {
-        const response = await this.api.get<Task>(`/api/courses/${courseId}/tasks/${taskId}`)
+        const response = await this.api.get<Task>(`/api/courses/${courseId}/tasks/${taskId}/`)
         return response.data
     }
 
@@ -49,7 +49,7 @@ class TaskService {
     }
 
     async checkSolutionResult(queueTaskId: string): Promise<AsyncStatus> {
-        const response = await this.api.get<AsyncStatus>(`/api/student-course/task-submissions/${queueTaskId}`)
+        const response = await this.api.get<AsyncStatus>(`/api/student-course/task-submissions/${queueTaskId}/`)
         return response.data
     }
 
@@ -73,7 +73,7 @@ class TaskService {
 
     async deleteComment(courseId: number, taskId: number, messageId: number): Promise<DeleteComment> {
         const response = await this.api.delete<DeleteComment>(
-            `/api/courses/${courseId}/tasks/${taskId}/discussion/messages/${messageId}`
+            `/api/courses/${courseId}/tasks/${taskId}/discussion/messages/${messageId}/`
         )
         return response.data
     }

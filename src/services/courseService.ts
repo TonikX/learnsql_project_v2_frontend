@@ -16,7 +16,7 @@ class CourseService {
     constructor(public api: AxiosInstance) {}
 
     async getCourseById(courseId: number): Promise<Course> {
-        const response = await this.api.get<Course>(`/api/course/${courseId}`)
+        const response = await this.api.get<Course>(`/api/course/${courseId}/`)
         return response.data
     }
 
@@ -44,7 +44,7 @@ class CourseService {
     }
 
     async getCourseMaterials(courseId: number): Promise<SectionMaterials[]> {
-        const response = await this.api.get<SectionMaterials[]>(`/api/sectionsofmethodologicalmaterials/${courseId}`)
+        const response = await this.api.get<SectionMaterials[]>(`/api/sectionsofmethodologicalmaterials/${courseId}/`)
         return response.data
     }
 
