@@ -16,6 +16,7 @@ export interface RefreshTokenRequest {
 
 export interface AccessTokenResponse {
     access: string
+    refresh?: string
 }
 
 export interface VerifyTokenRequest {

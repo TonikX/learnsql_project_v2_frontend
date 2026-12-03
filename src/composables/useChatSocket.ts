@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { useAuthStore } from '@/stores/authStore'
+import { backendUrl } from '@/config/backend'
 import type { WebSocketIncomingMessage, WebSocketOutgoingMessage } from '@/types/chatTypes'
 
 type ChatSocketStatus = 'idle' | 'connecting' | 'connected' | 'closed' | 'error'
@@ -15,12 +16,8 @@ const unauthorizedCloseCode = 4401
 const forbiddenCloseCode = 4403
 const connectTimeoutMs = 6000
 
-function getBackendUrl(): string {
-    return import.meta.env.VITE_BACKEND_API_URL ?? 'http://localhost:8000'
-}
-
 function buildSocketUrl(roomId: number | string, token: string): string {
-    const baseUrl = new URL(getBackendUrl())
+    const baseUrl = new URL(backendUrl, window.location.origin)
     baseUrl.protocol = baseUrl.protocol === 'https:' ? 'wss:' : 'ws:'
     baseUrl.pathname = `/ws/chat/${roomId}/`
     baseUrl.search = `token=${encodeURIComponent(token)}`
