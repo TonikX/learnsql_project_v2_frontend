@@ -12,6 +12,7 @@
     "type-check": "vue-tsc --build"
   },
   "dependencies": {
+    "@sentry/vue": "11.24.0",
     "axios": "^1.13.5",
     "chart.js": "^4.5.1",
     "dayjs": "^1.11.19",
