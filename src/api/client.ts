@@ -4,6 +4,7 @@ import { backendUrl } from '@/config/backend'
 import type { AccessTokenResponse } from '@/types/userTypes'
 import { ensureSessionId, getSessionId } from './session'
 import { withRefreshLock } from './refreshLock'
+import { reportApiFailure } from '@/observability'
 
 const apiUrl = backendUrl
 const accessStorageKey = 'access_token'
@@ -127,6 +128,7 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
     (response: AxiosResponse) => response,
     async (error: AxiosError) => {
+        reportApiFailure(error.response?.status)
         const isNetworkError =
             !error.response ||
             error.code === 'ERR_NETWORK' ||
