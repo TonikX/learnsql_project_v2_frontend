@@ -15,6 +15,10 @@ export function sanitizeEvent(event: ErrorEvent): ErrorEvent | null {
       environment: event.environment,
       message: event.exception ? undefined : 'API request failed',
       tags: /^5\d\d$/.test(status) ? { api_status: status } : undefined,
+      debug_meta: { images: event.debug_meta?.images?.flatMap(image =>
+        image.type === 'sourcemap' && /^[0-9a-f-]{36}$/i.test(image.debug_id)
+          ? [{ type: 'sourcemap' as const, debug_id: image.debug_id,
+              code_file: image.code_file.split(/[?#]/)[0] ?? '' }] : []) },
       exception: event.exception ? {
         values: event.exception.values?.map(error => ({
           type: /^[\w.]{1,100}$/.test(error.type ?? '') ? error.type : 'Error',

@@ -33,4 +33,12 @@ describe('optional error reporting', () => {
     expect(result?.exception?.values?.[0]?.mechanism?.handled).toBe(false)
     expect(JSON.stringify(result)).not.toContain('private')
   })
+  it('keeps only safe source map identifiers', () => {
+    const result = sanitizeEvent({ type: undefined, debug_meta: { images: [{
+      type: 'sourcemap', debug_id: 'bb61ce01-b975-48c1-a1e8-ab03b1bdb350',
+      code_file: 'https://example.com/assets/main.js?token=private#private',
+    }] } })
+    expect(result?.debug_meta?.images?.[0]?.debug_id).toBe('bb61ce01-b975-48c1-a1e8-ab03b1bdb350')
+    expect(JSON.stringify(result)).not.toContain('private')
+  })
 })
