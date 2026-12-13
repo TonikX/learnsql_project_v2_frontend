@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { getRuntimeConfig } from '@/config/runtime'
+const config = getRuntimeConfig()
+const enabled = { github: config.githubClientId, yandex: config.yandexClientId, 'google-oauth2': config.googleClientId }
+
 import AppIcon from '@/components/ui/AppIcon.vue'
 import type { SocialAuthProvider } from '@/types/userTypes'
 
@@ -53,7 +57,7 @@ const providers: Array<{
                 :key="provider.value"
                 type="button"
                 class="inline-flex h-11 items-center justify-center gap-2 rounded-[8px] border border-auth-social-button-border bg-auth-social-button px-4 text-[15px] text-auth-social-button-text transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary-action/50 disabled:cursor-not-allowed disabled:opacity-60"
-                :disabled="Boolean(loadingProvider)"
+                :disabled="Boolean(loadingProvider) || !enabled[provider.value]"
                 :title="provider.title"
                 :aria-label="provider.ariaLabel"
                 @click="emit('select', provider.value)"

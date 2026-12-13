@@ -8,6 +8,8 @@ COPY . .
 # Public environment settings move to /runtime-config.json, delivered beside
 # the release. One image therefore serves both test and production.
 ARG BUILD_SOURCE_MAPS=""
+# Release identifies the immutable build, not its deployment environment.
+ARG VITE_SENTRY_RELEASE=""
 RUN npm run build && mkdir /artifacts \
     && if [ "$BUILD_SOURCE_MAPS" = "true" ]; then \
          glitchtip-cli sourcemaps inject dist && \
@@ -25,7 +27,7 @@ LABEL org.learnsql.artifact=private-source-maps
 ENTRYPOINT ["/glitchtip-cli"]
 
 FROM build AS runtime-files
-RUN find dist -type f -name '*.map' -delete
+RUN find dist -type f -name '*.map' -delete && rm -f dist/runtime-config.json
 
 FROM nginx:1.28-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
