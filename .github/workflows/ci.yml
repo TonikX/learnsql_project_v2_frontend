@@ -22,8 +22,8 @@ jobs:
         run: |
           set -euo pipefail
           args=(--build-arg BUILD_SOURCE_MAPS=true --build-arg "VITE_SENTRY_RELEASE=learnsql-frontend@$GITHUB_SHA")
-          docker build -t frontend-review "${args[@]}" .
-          docker build --target source-maps -t maps-review "${args[@]}" .
+          docker build -f Dockerfile-prod -t frontend-review "${args[@]}" .
+          docker build -f Dockerfile-prod --target source-maps -t maps-review "${args[@]}" .
           runtime=$(docker create frontend-review)
           maps=$(docker create maps-review)
           trap 'docker rm "$runtime" "$maps" >/dev/null' EXIT
