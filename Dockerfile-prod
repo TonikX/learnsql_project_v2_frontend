@@ -5,16 +5,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-ARG VITE_BACKEND_API_URL=""
-ARG VITE_GOOGLE_CLIENT_ID=""
-ARG VITE_YANDEX_CLIENT_ID=""
-ARG VITE_YANDEX_REDIRECT_URI=""
-ARG VITE_GITHUB_CLIENT_ID=""
-ARG VITE_SENTRY_DSN=""
-ARG VITE_SENTRY_ENVIRONMENT="development"
-ARG VITE_SENTRY_RELEASE=""
+# Public environment settings move to /runtime-config.json, delivered beside
+# the release. One image therefore serves both test and production.
+ARG BUILD_SOURCE_MAPS=""
 RUN npm run build && mkdir /artifacts \
-    && if [ -n "$VITE_SENTRY_DSN" ]; then \
+    && if [ "$BUILD_SOURCE_MAPS" = "true" ]; then \
          glitchtip-cli sourcemaps inject dist && \
          node scripts/package-source-maps.mjs dist /artifacts/bundle.zip; \
        fi

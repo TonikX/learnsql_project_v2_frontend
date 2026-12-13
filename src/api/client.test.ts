@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import axios, { AxiosError, type AxiosAdapter } from 'axios'
 import { IDBFactory } from 'fake-indexeddb'
+import { defaultRuntimeConfig } from '@/config/runtime.test-setup'
+import { setRuntimeConfig } from '@/config/runtime'
 
 const store = vi.hoisted(() => ({ setTokens: vi.fn(), logout: vi.fn() }))
 vi.mock('@/stores/authStore', () => ({ useAuthStore: () => store }))
@@ -17,6 +19,8 @@ describe('Django JWT session', () => {
     beforeEach(() => {
         vi.resetModules()
         vi.clearAllMocks()
+        // The config singleton lives on globalThis, so reset it per test.
+        setRuntimeConfig(defaultRuntimeConfig())
         vi.stubGlobal('indexedDB', new IDBFactory())
         vi.stubGlobal('navigator', {})
         tokens = new Map([['access_token', 'expired'], ['refresh_token', 'refresh-0']])
@@ -116,7 +120,8 @@ describe('Django JWT session', () => {
     })
 
     it('honors an explicit backend URL and removes its trailing slash', async () => {
-        vi.stubEnv('VITE_BACKEND_API_URL', 'https://api.learnsql.local/')
+        const { setRuntimeConfig } = await import('@/config/runtime')
+        setRuntimeConfig(defaultRuntimeConfig({ backendApiUrl: 'https://api.learnsql.local/' }))
         const { default: client } = await import('./client')
         expect(client.defaults.baseURL).toBe('https://api.learnsql.local')
     })

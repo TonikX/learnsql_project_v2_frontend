@@ -1,6 +1,16 @@
 import type { App } from 'vue'
 import * as Sentry from '@sentry/vue'
 import type { ErrorEvent } from '@sentry/vue'
+import { getRuntimeConfig } from '@/config/runtime'
+
+function trackingDsn(): string {
+  try {
+    return getRuntimeConfig().sentryDsn
+  } catch {
+    // Telemetry must never break the application, even before bootstrap.
+    return ''
+  }
+}
 
 export function sanitizeEvent(event: ErrorEvent): ErrorEvent | null {
   try {
@@ -41,12 +51,13 @@ export function sanitizeEvent(event: ErrorEvent): ErrorEvent | null {
 }
 
 export function initErrorTracking(app: App): void {
-  const dsn = import.meta.env.VITE_SENTRY_DSN
-  if (!dsn) return
+  const config = getRuntimeConfig()
+  if (!config.sentryDsn) return
   Sentry.init({
-    app, dsn,
-    environment: import.meta.env.VITE_SENTRY_ENVIRONMENT || 'development',
-    release: import.meta.env.VITE_SENTRY_RELEASE || undefined,
+    app,
+    dsn: config.sentryDsn,
+    environment: config.sentryEnvironment || 'development',
+    release: config.sentryRelease || undefined,
     dataCollection: {
       userInfo: false, cookies: false, httpHeaders: false, httpBodies: [],
       urlQueryParams: false, stackFrameVariables: false, frameContextLines: 0,
@@ -62,7 +73,7 @@ export function initErrorTracking(app: App): void {
 }
 
 export function reportApiFailure(status: number | undefined): void {
-  if (!import.meta.env.VITE_SENTRY_DSN || !status || status < 500) return
+  if (!trackingDsn() || !status || status < 500) return
   // Never pass AxiosError/config/response: they retain credentials and SQL.
   Sentry.captureEvent({ message: 'API request failed', level: 'error', tags: { api_status: status } })
 }

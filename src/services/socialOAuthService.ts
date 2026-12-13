@@ -1,4 +1,5 @@
 import type { SocialAuthProvider } from '@/types/userTypes'
+import { getRuntimeConfig } from '@/config/runtime'
 
 const googleScriptSrc = 'https://accounts.google.com/gsi/client'
 const githubAuthorizeUrl = 'https://github.com/login/oauth/authorize'
@@ -94,7 +95,7 @@ export function getSocialAuthErrorMessage(provider: SocialAuthProvider, unknownE
 }
 
 export async function getGoogleAccessToken() {
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
+    const clientId = getRuntimeConfig().googleClientId
     if (!clientId) {
         throw new Error('Сервис входа временно недоступен')
     }
@@ -125,12 +126,13 @@ export async function getGoogleAccessToken() {
 }
 
 export function startYandexAccessTokenFlow() {
-    const clientId = import.meta.env.VITE_YANDEX_CLIENT_ID
+    const config = getRuntimeConfig()
+    const clientId = config.yandexClientId
     if (!clientId) {
         throw new Error('Сервис входа временно недоступен')
     }
 
-    const redirectUri = import.meta.env.VITE_YANDEX_REDIRECT_URI || `${window.location.origin}/auth/callback/yandex`
+    const redirectUri = config.yandexRedirectUri || `${window.location.origin}/auth/callback/yandex`
     const state = randomState()
     window.sessionStorage.setItem(yandexStateKey, state)
 
@@ -149,7 +151,7 @@ export function getGitHubRedirectUri() {
 }
 
 export function startGitHubCodeFlow() {
-    const clientId = import.meta.env.VITE_GITHUB_CLIENT_ID
+    const clientId = getRuntimeConfig().githubClientId
     if (!clientId) {
         throw new Error('Сервис входа временно недоступен')
     }

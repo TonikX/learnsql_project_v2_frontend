@@ -9,7 +9,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const target = env.BACKEND_PROXY_TARGET || 'http://127.0.0.1:8000'
   return {
-    build: { sourcemap: env.VITE_SENTRY_DSN ? 'hidden' : false },
+    // Source maps are a build-time choice, independent of the environment DSN.
+    build: { sourcemap: env.BUILD_SOURCE_MAPS === 'true' ? 'hidden' : false },
     plugins: [vue(), vueDevTools()],
     resolve: {
       alias: {
