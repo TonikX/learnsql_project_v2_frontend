@@ -2,13 +2,34 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@sentry/vue', () => ({ init: vi.fn(), captureEvent: vi.fn() }))
 import * as Sentry from '@sentry/vue'
 import { initErrorTracking, reportApiFailure, sanitizeEvent } from './observability'
+import { setRuntimeConfig } from '@/config/runtime'
+import { defaultRuntimeConfig } from '@/config/runtime.test-setup'
+
+function enableTracking() {
+  setRuntimeConfig(defaultRuntimeConfig({
+    sentryDsn: 'https://public@errors.example.invalid/1',
+    sentryEnvironment: 'production',
+    sentryRelease: 'learnsql-frontend@test-sha',
+  }))
+}
 
 describe('optional error reporting', () => {
-  beforeEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs() })
-  it('does not initialize without DSN', () => {
-    vi.stubEnv('VITE_SENTRY_DSN', '')
+  beforeEach(() => {
+    vi.clearAllMocks()
+    setRuntimeConfig(defaultRuntimeConfig())
+  })
+  it('does not initialize without a runtime DSN', () => {
     initErrorTracking({} as never)
     expect(Sentry.init).not.toHaveBeenCalled()
+  })
+  it('initializes with runtime environment and release', () => {
+    enableTracking()
+    initErrorTracking({} as never)
+    expect(Sentry.init).toHaveBeenCalledWith(expect.objectContaining({
+      dsn: 'https://public@errors.example.invalid/1',
+      environment: 'production',
+      release: 'learnsql-frontend@test-sha',
+    }))
   })
   it('removes user data and arbitrary exception messages', () => {
     const result = sanitizeEvent({ type: undefined, request: { url: '?token=private' }, extra: { sql: 'private' },
@@ -18,8 +39,10 @@ describe('optional error reporting', () => {
     expect(JSON.stringify(result)).not.toContain('private')
     expect(result?.exception?.values?.[0]?.stacktrace?.frames?.[0]?.lineno).toBe(4)
   })
-  it('reports unexpected HTTP status only when enabled', () => {
-    vi.stubEnv('VITE_SENTRY_DSN', 'https://public@errors.example.invalid/1')
+  it('reports unexpected HTTP status only when the runtime DSN is enabled', () => {
+    reportApiFailure(503)
+    expect(Sentry.captureEvent).not.toHaveBeenCalled()
+    enableTracking()
     reportApiFailure(401)
     reportApiFailure(400)
     expect(Sentry.captureEvent).not.toHaveBeenCalled()

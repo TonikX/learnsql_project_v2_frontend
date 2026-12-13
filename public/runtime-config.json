@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "backendApiUrl": "",
+  "googleClientId": "",
+  "githubClientId": "",
+  "yandexClientId": "",
+  "yandexRedirectUri": "",
+  "sentryDsn": "",
+  "sentryEnvironment": "development",
+  "sentryRelease": ""
+}

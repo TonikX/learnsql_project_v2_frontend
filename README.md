@@ -11,7 +11,7 @@ npm run build
 npm run dev
 ```
 
-Настройки перечислены в `.env.example`. По умолчанию HTTP API и WebSocket используют origin открытой страницы: не нужно встраивать IP сервера в JavaScript. В разработке Vite проксирует запросы к `BACKEND_PROXY_TARGET` (по умолчанию `http://127.0.0.1:8000`); Docker Compose задаёт `http://backend:8000`. Если API размещён на другом origin, задать полный `VITE_BACKEND_API_URL` и разрешить origin фронтенда в Django CORS.
+Настройки перечислены в `.env.example`. Публичные настройки приложения (URL API, клиентские ID OAuth-провайдеров, DSN ошибок) загружаются в браузере из `/runtime-config.json` до создания Vue, API-клиента и SDK; локальный неприватный пример — `public/runtime-config.json`. По умолчанию HTTP API и WebSocket используют origin открытой страницы: не нужно встраивать IP сервера в JavaScript. В разработке Vite проксирует запросы к `BACKEND_PROXY_TARGET` (по умолчанию `http://127.0.0.1:8000`); Docker Compose задаёт `http://backend:8000`. Если API размещён на другом origin, задать `backendApiUrl` в `/runtime-config.json` и разрешить origin фронтенда в Django CORS. Файл публичный: client secrets и токены туда не допускаются; nginx отдаёт его с `Cache-Control: no-store` и без SPA-fallback.
 
 `Dockerfile-prod` собирает приложение с проверкой TypeScript и отдаёт статические файлы через nginx. Внешний nginx направляет `/api/`, `/chat/`, `/ws/` в backend, а `/auth/callback/` — во Vue. Прямое открытие страниц курсов и OAuth callback поддерживается SPA fallback.
 
@@ -59,10 +59,13 @@ npm run build
 ```
 # Ошибки приложения (опционально)
 
-`VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT` и `VITE_SENTRY_RELEASE` — публичные
-параметры **сборки**, а не настройки уже запущенного nginx. Пустой DSN выключает
-интеграцию. Для тестового окружения environment задаётся `test`, release — SHA
-проверенного frontend-коммита с префиксом `learnsql-frontend@`.
+`VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT` и `VITE_SENTRY_RELEASE` убраны из сборки:
+DSN, environment и release читаются из runtime-конфигурации (`sentryDsn`,
+`sentryEnvironment`, `sentryRelease`), поэтому один собранный образ обслуживает
+разные окружения без пересборки. Пустой DSN выключает интеграцию. Для тестового
+окружения environment задаётся `test`, release — SHA проверенного frontend-коммита
+с префиксом `learnsql-frontend@`; значение выводится из manifest релиза, не
+вводится вручную.
 
 Токен загрузки source maps нельзя передавать через `VITE_*` или Docker ARG.
 Сбор и приватная доставка source maps подключаются отдельным этапом CI;
