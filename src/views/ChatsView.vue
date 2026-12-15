@@ -33,7 +33,7 @@ const {
 } = storeToRefs(chatStore)
 
 const isMobileChatOpen = ref(false)
-const isSyncingRoomFromQuery = ref(false)
+let disposed = false
 const isAddModeratorModalOpen = ref(false)
 const isAddingModerator = ref(false)
 const addModeratorError = ref('')
@@ -56,7 +56,7 @@ function hasRoom(roomId: string) {
 }
 
 async function syncRoomFromQuery() {
-    if (isSyncingRoomFromQuery.value) return
+    if (disposed) return
 
     const roomId = routeRoomId.value
 
@@ -77,12 +77,13 @@ async function syncRoomFromQuery() {
         return
     }
 
-    isSyncingRoomFromQuery.value = true
-    try {
-        await chatStore.selectRoom(roomId)
-        isMobileChatOpen.value = true
-    } finally {
-        isSyncingRoomFromQuery.value = false
+    isMobileChatOpen.value = true
+    await chatStore.selectRoom(roomId)
+}
+
+function markVisibleRoom() {
+    if (document.visibilityState === 'visible' && activeChatId.value !== null && !isMessagesLoading.value) {
+        void chatStore.markRoomAsRead(activeChatId.value)
     }
 }
 
@@ -168,6 +169,7 @@ async function confirmRemoveModerator() {
 }
 
 onMounted(async () => {
+    document.addEventListener('visibilitychange', markVisibleRoom)
     if (!chatStore.hasLoadedRooms) {
         await chatStore.loadRooms()
     }
@@ -185,7 +187,9 @@ watch(() => chatStore.rooms, async () => {
 })
 
 onBeforeUnmount(() => {
-    chatStore.disconnectSocket()
+    disposed = true
+    document.removeEventListener('visibilitychange', markVisibleRoom)
+    chatStore.clearActiveRoom()
 })
 </script>
 

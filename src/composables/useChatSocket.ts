@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { useAuthStore } from '@/stores/authStore'
 import { backendUrl } from '@/config/backend'
 import type { WebSocketIncomingMessage, WebSocketOutgoingMessage } from '@/types/chatTypes'
@@ -6,6 +6,8 @@ import type { WebSocketIncomingMessage, WebSocketOutgoingMessage } from '@/types
 type ChatSocketStatus = 'idle' | 'connecting' | 'connected' | 'closed' | 'error'
 
 interface ChatSocketOptions {
+    onConnected?: (roomId: number | string) => void
+    onForbidden?: () => void
     onNewMessage?: (payload: WebSocketIncomingMessage) => void | Promise<void>
     onError?: (message: string) => void
 }
@@ -34,7 +36,8 @@ function isSameRoomId(first: number | string | null, second: number | string | n
 }
 
 export function useChatSocket(options: ChatSocketOptions = {}) {
-    const socket = ref<WebSocket | null>(null)
+    const socket = shallowRef<WebSocket | null>(null)
+    let generation = 0
     const status = ref<ChatSocketStatus>('idle')
     const error = ref<string | null>(null)
     const activeRoomId = ref<number | string | null>(null)
@@ -44,6 +47,7 @@ export function useChatSocket(options: ChatSocketOptions = {}) {
     const isConnected = computed(() => status.value === 'connected')
 
     function closeSocket(code = normalCloseCode) {
+        generation++
         if (socket.value) {
             socket.value.close(code)
             socket.value = null
@@ -74,6 +78,7 @@ export function useChatSocket(options: ChatSocketOptions = {}) {
     }
 
     async function openSocket(roomId: number | string): Promise<boolean> {
+        const current = generation
         const token = getStoredAccessToken()
 
         if (!token) {
@@ -109,12 +114,16 @@ export function useChatSocket(options: ChatSocketOptions = {}) {
             }
 
             nextSocket.onopen = () => {
+                if (socket.value !== nextSocket) return settle(false)
                 status.value = 'connected'
+                error.value = null
                 reconnectAttempts.value = 0
                 settle(true)
+                options.onConnected?.(roomId)
             }
 
             nextSocket.onmessage = (event) => {
+                if (socket.value !== nextSocket) return
                 const payload = parseSocketMessage(event.data)
                 if (!payload) return
 
@@ -130,6 +139,7 @@ export function useChatSocket(options: ChatSocketOptions = {}) {
             }
 
             nextSocket.onerror = () => {
+                if (socket.value !== nextSocket) return settle(false)
                 status.value = 'error'
                 error.value = 'Не удалось подключиться к чату'
                 options.onError?.(error.value)
@@ -151,13 +161,16 @@ export function useChatSocket(options: ChatSocketOptions = {}) {
                     return
                 }
 
-                void handleUnexpectedClose(roomId, event.code).then(settle)
+                status.value = 'closed'
+                settle(false)
+                void handleUnexpectedClose(roomId, event.code, current)
             }
         })
     }
 
-    async function handleUnexpectedClose(roomId: number | string, code: number): Promise<boolean> {
+    async function handleUnexpectedClose(roomId: number | string, code: number, current: number) {
         if (code === forbiddenCloseCode) {
+            options.onForbidden?.()
             status.value = 'error'
             error.value = 'Нет доступа к этому чату'
             options.onError?.(error.value)
@@ -165,7 +178,8 @@ export function useChatSocket(options: ChatSocketOptions = {}) {
         }
 
         if (code === unauthorizedCloseCode) {
-            const refreshed = await refreshTokenOnce()
+            const refreshed = await refreshTokenOnce(current)
+            if (generation !== current) return
             if (refreshed) {
                 return openSocket(roomId)
             }
@@ -176,26 +190,15 @@ export function useChatSocket(options: ChatSocketOptions = {}) {
             return false
         }
 
-        if (reconnectAttempts.value >= 3 || !isSameRoomId(activeRoomId.value, roomId)) {
-            status.value = 'error'
-            error.value = 'Соединение с чатом потеряно'
-            options.onError?.(error.value)
-            return false
-        }
-
-        reconnectAttempts.value += 1
-        return new Promise((resolve) => {
-            window.setTimeout(() => {
-                if (isSameRoomId(activeRoomId.value, roomId)) {
-                    void openSocket(roomId).then(resolve)
-                    return
-                }
-                resolve(false)
-            }, reconnectAttempts.value * 1000)
-        })
+        error.value = 'Восстанавливаем соединение с чатом'
+        options.onError?.(error.value)
+        const delay = Math.min(30, 2 ** reconnectAttempts.value++)
+        window.setTimeout(() => {
+            if (generation === current) void openSocket(roomId)
+        }, delay * 1000)
     }
 
-    async function refreshTokenOnce(): Promise<boolean> {
+    async function refreshTokenOnce(current: number): Promise<boolean> {
         if (didRefreshForCurrentRoom.value) return false
         didRefreshForCurrentRoom.value = true
 
@@ -203,13 +206,13 @@ export function useChatSocket(options: ChatSocketOptions = {}) {
             const token = await useAuthStore().refreshAccessToken()
             return !!token?.access
         } catch {
-            useAuthStore().logout()
+            if (generation === current) useAuthStore().logout()
             return false
         }
     }
 
-    function sendMessage(content: string): boolean {
-        if (!socket.value || socket.value.readyState !== WebSocket.OPEN) {
+    function sendMessage(roomId: number | string, content: string): boolean {
+        if (!socket.value || !isSocketOpenForRoom(roomId)) {
             error.value = 'Чат ещё подключается'
             options.onError?.(error.value)
             return false

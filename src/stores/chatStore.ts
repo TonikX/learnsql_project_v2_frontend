@@ -433,7 +433,20 @@ export const useChatStore = defineStore('chat', () => {
     const pendingOutgoingMessage = ref<PendingOutgoingMessage | null>(null)
     const resolvedEndpointMode = ref<ChatEndpointMode>('unknown')
 
+    const hasOlder = ref(false)
+    const loadingOlder = ref(false)
+    let historyVersion = 0
+
     const socket = useChatSocket({
+        onForbidden() {
+            if (activeRoomId.value !== null) delete messagesByRoom.value[roomKey(activeRoomId.value)]
+            clearActiveRoom()
+            void loadRooms({ silent: true })
+        },
+        onConnected(roomId) {
+            socketError.value = null
+            void loadMessages(roomId)
+        },
         onNewMessage: handleSocketNewMessage,
         onError: handleSocketError,
     })
@@ -590,26 +603,14 @@ export const useChatStore = defineStore('chat', () => {
     }
 
     async function selectRoom(roomId: number | string) {
+        clearActiveRoom()
         activeRoomId.value = roomId
-        disconnectSocket()
-
-        const canUseCache = canUseMessagesCache(roomId)
-        if (canUseCache) {
-            messagesError.value = null
+        isMessagesLoading.value = true
+        const version = historyVersion
+        const connected = await socket.connect(roomId)
+        if (!connected && version === historyVersion && isActiveRoom(roomId)) {
+            await loadMessages(roomId)
         }
-
-        const didLoadMessages = canUseCache ? true : await loadMessages(roomId)
-        if (!isActiveRoom(roomId)) return
-
-        if (didLoadMessages) {
-            markRoomAsReadLocally(roomId)
-        }
-
-        await connectActiveRoomSocket(roomId)
-    }
-
-    function hasCachedMessages(roomId: number | string) {
-        return Object.prototype.hasOwnProperty.call(messagesByRoom.value, roomKey(roomId))
     }
 
     function getRoomById(roomId: number | string) {
@@ -625,26 +626,38 @@ export const useChatStore = defineStore('chat', () => {
         return newRoom
     }   
 
-    function roomHasUnreadMessages(roomId: number | string) {
-        return (getRoomById(roomId)?.unread_count ?? 0) > 0
+    function visibleRoom(roomId: number | string) {
+        return isActiveRoom(roomId) && document.visibilityState === 'visible'
     }
 
-    function cachedMessagesContainLastMessage(roomId: number | string) {
-        const room = getRoomById(roomId)
-        const lastMessageId = room?.last_message?.id
-        if (lastMessageId === null || lastMessageId === undefined) return true
-
-        return (messagesByRoom.value[roomKey(roomId)] ?? [])
-            .some((message) => String(message.id) === String(lastMessageId))
-    }
-
-    function canUseMessagesCache(roomId: number | string) {
-        return hasCachedMessages(roomId) &&
-            !roomHasUnreadMessages(roomId) &&
-            cachedMessagesContainLastMessage(roomId)
+    async function loadOlder() {
+        const roomId = activeRoomId.value
+        if (roomId === null || !hasOlder.value || loadingOlder.value || isMessagesLoading.value) return
+        const key = roomKey(roomId)
+        const first = messagesByRoom.value[key]?.find(m => !m.deliveryStatus)
+        if (!first) return
+        const version = historyVersion
+        loadingOlder.value = true
+        messagesError.value = null
+        try {
+            const response = await chatService.getRoomMessages(roomId, { before: first.id })
+            if (version !== historyVersion) return
+            const existing = messagesByRoom.value[key] ?? []
+            const ids = new Set(existing.map(m => String(m.id)))
+            const older = response.results.filter(m => !ids.has(String(m.id))).reverse().map(mapMessage)
+            messagesByRoom.value[key] = [...older, ...existing]
+            hasOlder.value = !!response.next
+        } catch {
+            if (version === historyVersion) messagesError.value = 'Не удалось загрузить историю'
+        } finally {
+            if (version === historyVersion) loadingOlder.value = false
+        }
     }
 
     async function loadMessages(roomId: number | string) {
+        const version = ++historyVersion
+        const initial = new Set((messagesByRoom.value[roomKey(roomId)] ?? []).map(m => m.id))
+        loadingOlder.value = false
         isMessagesLoading.value = true
         messagesError.value = null
 
@@ -654,29 +667,33 @@ export const useChatStore = defineStore('chat', () => {
                 page_size: 50,
             })
 
+            if (version !== historyVersion) return false
+            hasOlder.value = !!response.next
             const key = roomKey(roomId)
-            const failedMessages = (messagesByRoom.value[key] ?? [])
-                .filter((message) => message.deliveryStatus === 'failed')
+            const retained = (messagesByRoom.value[key] ?? [])
+                .filter(message => message.deliveryStatus === 'failed' || !initial.has(message.id))
             const backendMessages = [...response.results].reverse().map(mapMessage)
 
             messagesByRoom.value = {
                 ...messagesByRoom.value,
-                [key]: mergeMessagesWithFailed(backendMessages, failedMessages),
+                [key]: mergeMessages(backendMessages, retained),
             }
+            if (visibleRoom(roomId)) void markRoomAsRead(roomId)
             return true
         } catch (error) {
+            if (version !== historyVersion) return false
             messagesError.value = getChatRequestErrorMessage(error, 'Не удалось загрузить сообщения')
             return false
         } finally {
-            isMessagesLoading.value = false
+            if (version === historyVersion) isMessagesLoading.value = false
         }
     }
 
-    function mergeMessagesWithFailed(messages: ChatMessage[], failedMessages: ChatMessage[]) {
+    function mergeMessages(messages: ChatMessage[], retained: ChatMessage[]) {
         const messageIds = new Set(messages.map((message) => String(message.id)))
-        const nextFailedMessages = failedMessages.filter((message) => !messageIds.has(String(message.id)))
+        const extra = retained.filter((message) => !messageIds.has(String(message.id)))
 
-        return [...messages, ...nextFailedMessages]
+        return [...messages, ...extra]
     }
 
     function markRoomAsReadLocally(roomId: number | string) {
@@ -719,7 +736,7 @@ export const useChatStore = defineStore('chat', () => {
         pendingOutgoingContent.value = messageText
 
         try {
-            const sent = socket.sendMessage(messageText)
+            const sent = socket.sendMessage(roomId, messageText)
             if (!sent && pendingOutgoingContent.value) {
                 addFailedMessage(
                     roomId,
@@ -758,6 +775,7 @@ export const useChatStore = defineStore('chat', () => {
         socketError.value = null
 
         const isReadyToSend = await socket.ensureConnected(roomId)
+        if (!isActiveRoom(roomId)) return
         if (!isReadyToSend) {
             const retryError = socket.error.value ?? 'Не удалось подключиться к чату'
             updateFailedMessageError(roomId, messageId, retryError)
@@ -817,6 +835,10 @@ export const useChatStore = defineStore('chat', () => {
     }
 
     function clearActiveRoom() {
+        historyVersion++
+        loadingOlder.value = false
+        hasOlder.value = false
+        isMessagesLoading.value = false
         activeRoomId.value = null
         messagesError.value = null
         socketError.value = null
@@ -836,15 +858,15 @@ export const useChatStore = defineStore('chat', () => {
 
         removeMatchingOutgoingFailure(messageRoomId, message)
         appendMessage(messageRoomId, message)
-        updateRoomAfterMessage(messageRoomId, payload.message, isActiveRoom(messageRoomId))
+        updateRoomAfterMessage(messageRoomId, payload.message, visibleRoom(messageRoomId))
 
-        if (message.isOwn || pendingOutgoingContent.value === message.content) {
+        if (message.isOwn && pendingOutgoingContent.value === message.content) {
             pendingOutgoingContent.value = null
             pendingOutgoingMessage.value = null
             isSending.value = false
         }
 
-        if (isActiveRoom(messageRoomId)) {
+        if (visibleRoom(messageRoomId)) {
             await markRoomAsRead(messageRoomId)
         }
     }
@@ -993,8 +1015,8 @@ export const useChatStore = defineStore('chat', () => {
     }
 
     function clearChatState() {
+        clearActiveRoom()
         rooms.value = []
-        activeRoomId.value = null
         messagesByRoom.value = {}
         filter.value = 'all'
         courseFilter.value = 'all'
@@ -1003,14 +1025,8 @@ export const useChatStore = defineStore('chat', () => {
         unreadRoomsCount.value = 0
         hasLoadedRooms.value = false
         roomsError.value = null
-        messagesError.value = null
-        socketError.value = null
-        pendingOutgoingContent.value = null
-        pendingOutgoingMessage.value = null
-        isSending.value = false
         roomsLoadPromise = null
         roomsLoadPromiseOptions = null
-        disconnectSocket()
     }
 
     return {
@@ -1042,6 +1058,9 @@ export const useChatStore = defineStore('chat', () => {
         selectRoom,
         createRoom,
         loadMessages,
+        hasOlder,
+        loadingOlder,
+        loadOlder,
         markRoomAsRead,
         sendMessage,
         retryFailedMessage,

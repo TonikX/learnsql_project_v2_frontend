@@ -15,6 +15,8 @@ function buildQueryParams(params?: ChatMessageQueryParams) {
     return {
         page_size: params?.page_size ?? 50,
         page: params?.page ?? 1,
+        before: params?.before,
+        mark_read: false,
     }
 }
 
