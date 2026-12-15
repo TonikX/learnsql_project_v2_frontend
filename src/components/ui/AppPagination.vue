@@ -12,17 +12,16 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits(['pageUpdate',])
 
-const { pageCount } = props
-const { currentPage } = toRefs(props)
+const { pageCount, currentPage } = toRefs(props)
 const half = props.range >> 1
 
 const range = computed(() => { 
     let start = Math.max(currentPage.value - half, 1)
     let end = start + props.range - 1
 
-    if (end > pageCount) {
-        start = Math.max(start + pageCount - end, 1)
-        end = pageCount
+    if (end > pageCount.value) {
+        start = Math.max(start + pageCount.value - end, 1)
+        end = pageCount.value
     } 
 
     let arr = []

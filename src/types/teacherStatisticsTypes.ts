@@ -41,6 +41,10 @@ export interface TeacherStudentsStatisticsParams {
     is_completed?: boolean
     search?: string
     page?: number
+    page_size?: number
+    started_after?: string
+    started_before?: string
+    ordering?: string
 }
 
 export interface PaginatedTeacherStudentsStatistics {
