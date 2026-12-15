@@ -47,8 +47,8 @@ export const useCoursesStore = defineStore('courses', () => {
         }
     }
 
-    const loadCourseStats = async (courseId: number) => {
-        return courseService.getCourseGroupStats(courseId)
+    const loadCourseStats = async (courseId: number, currentAcademicYear = false) => {
+        return courseService.getCourseGroupStats(courseId, currentAcademicYear)
     }
 
     const enrollToCourse = async (courseId: number) => {
