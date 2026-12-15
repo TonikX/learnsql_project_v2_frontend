@@ -37,6 +37,10 @@ export interface TeacherStudentsStatisticsParams {
     course?: number
     period?: string
     group?: number
+    group_title?: string
+    started_after?: string
+    started_before?: string
+    page_size?: number
     university?: number
     is_completed?: boolean
     search?: string
