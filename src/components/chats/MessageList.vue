@@ -3,6 +3,7 @@ import { nextTick, onMounted, ref, watch } from 'vue'
 import AppLoader from '@/components/ui/AppLoader.vue'
 import MessageBubble from '@/components/chats/MessageBubble.vue'
 import type { ChatMessage } from '@/types/chatTypes'
+import { useChatStore } from '@/stores/chatStore'
 
 const props = defineProps<{
     chatId?: number | string
@@ -15,6 +16,19 @@ const emit = defineEmits<{
 }>()
 
 const scrollContainer = ref<HTMLElement | null>(null)
+const chatStore = useChatStore()
+
+async function loadOlder() {
+    const container = scrollContainer.value
+    if (!container) return
+    const height = container.scrollHeight
+    const room = props.chatId
+    await chatStore.loadOlder()
+    await nextTick()
+    if (room === props.chatId && scrollContainer.value === container) {
+        container.scrollTop += container.scrollHeight - height
+    }
+}
 
 function isNearBottom(container: HTMLElement) {
     const distance = container.scrollHeight - container.scrollTop - container.clientHeight
@@ -65,13 +79,13 @@ async function scrollToBottomAfterRender(behavior: ScrollBehavior = 'auto', sett
 }
 
 watch(
-    () => props.messages.length,
-    async (_nextLength, previousLength) => {
+    () => props.messages[props.messages.length - 1]?.id,
+    async (_nextId, previousId) => {
         const container = scrollContainer.value
         const lastMessage = props.messages[props.messages.length - 1]
-        const shouldScroll = !container || previousLength === 0 || lastMessage?.isOwn || isNearBottom(container)
+        const shouldScroll = !container || previousId === undefined || lastMessage?.isOwn || isNearBottom(container)
         if (shouldScroll) {
-            const isInitialMessagesRender = previousLength === 0
+            const isInitialMessagesRender = previousId === undefined
             await scrollToBottomAfterRender(isInitialMessagesRender ? 'auto' : 'smooth', isInitialMessagesRender ? 12 : 4)
         }
     },
@@ -114,6 +128,10 @@ watch(
         >
             <div class="flex min-h-full flex-col gap-2 sm:gap-3">
                 <div class="mt-auto" aria-hidden="true"></div>
+                <button v-if="chatStore.hasOlder" type="button" class="self-center py-2 text-sm underline"
+                        :disabled="chatStore.loadingOlder" @click="loadOlder">
+                    {{ chatStore.loadingOlder ? 'Загрузка…' : 'Показать предыдущие сообщения' }}
+                </button>
 
                 <MessageBubble
                     v-for="message in messages"

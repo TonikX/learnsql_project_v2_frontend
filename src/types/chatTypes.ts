@@ -100,6 +100,7 @@ export interface CreateRoomPayload {
 }
 
 export interface ChatMessageQueryParams {
+    before?: number | string
     page?: number
     page_size?: number
 }
