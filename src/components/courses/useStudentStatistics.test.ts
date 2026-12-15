@@ -26,6 +26,18 @@ it('pages with applied filters, preserves false and resets on course change', as
     expect(get).toHaveBeenLastCalledWith({ course: 23, page: 1, page_size: 25 })
 })
 
+it('keeps sorting and numeric filters across pages', async () => {
+    get.mockResolvedValue(result)
+    const state = useStudentStatistics(() => 22)
+    Object.assign(state.filters, { group: '7', university: '5', ordering: '-attempts_total' })
+    state.size.value = 10
+    await state.apply()
+    await state.load(2)
+    expect(get).toHaveBeenLastCalledWith({
+        course: 22, page: 2, page_size: 10, group: 7, university: 5, ordering: '-attempts_total',
+    })
+})
+
 it('ignores a late response from a previous search', async () => {
     let finish!: (value: typeof result) => void
     get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))

@@ -8,6 +8,7 @@ export interface Course {
     difficulty: number 
     meta: string
     status: CourseStatus
+    accessibility: boolean
 }
 
 export interface StudentCourse {
