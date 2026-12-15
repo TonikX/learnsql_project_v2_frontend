@@ -38,8 +38,13 @@ class CourseService {
         return 'course' in response.data
     }
 
-    async getCourseGroupStats(courseId: number): Promise<{ scope: 'group' | 'all_participants', leaderboard: CourseGroupLeaderboardEntry[] }> {
-        const response = await this.api.get<CourseGroupStatsResponse>(`/api/student-profile/course/${courseId}/?tabs=group,all_participants`)
+    async getCourseGroupStats(courseId: number, currentAcademicYear = false): Promise<{ scope: 'group' | 'all_participants', leaderboard: CourseGroupLeaderboardEntry[] }> {
+        const response = await this.api.get<CourseGroupStatsResponse>(`/api/student-profile/course/${courseId}/`, {
+            params: {
+                tabs: 'group,all_participants',
+                ...(currentAcademicYear ? { academic_year: 'current' } : {}),
+            },
+        })
         const group = response.data.tabs.group
         if (group.scope !== null && group.leaderboard.length > 0)
             return { scope: 'group', leaderboard: group.leaderboard }

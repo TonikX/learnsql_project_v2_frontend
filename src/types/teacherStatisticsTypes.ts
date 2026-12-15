@@ -38,13 +38,14 @@ export interface TeacherStudentsStatisticsParams {
     period?: string
     group?: number
     group_title?: string
-    started_after?: string
-    started_before?: string
-    page_size?: number
     university?: number
     is_completed?: boolean
     search?: string
     page?: number
+    page_size?: number
+    started_after?: string
+    started_before?: string
+    ordering?: string
 }
 
 export interface PaginatedTeacherStudentsStatistics {

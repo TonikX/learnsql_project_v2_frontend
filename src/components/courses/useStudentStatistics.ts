@@ -3,7 +3,7 @@ import { teacherStatisticsService } from '@/services/teacherStatisticsService'
 import type { TeacherStudentStatisticsItem } from '@/types/teacherStatisticsTypes'
 
 const blank = () => ({
-    search: '', group_title: '', period: '', status: '', started_after: '', started_before: '',
+    search: '', group: '', university: '', ordering: '', group_title: '', period: '', status: '', started_after: '', started_before: '',
 })
 
 export function useStudentStatistics(courseId: () => number) {
@@ -20,13 +20,15 @@ export function useStudentStatistics(courseId: () => number) {
 
     async function load(next: number) {
         const id = ++request
-        const { status, ...fields } = applied.value
+        const { status, group, university, ...fields } = applied.value
         page.value = next
         isLoading.value = true
         error.value = ''
         try {
             const data = await teacherStatisticsService.getStudentsStatistics({
                 ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value)),
+                group: group ? Number(group) : undefined,
+                university: university ? Number(university) : undefined,
                 course: courseId(), page: next, page_size: size.value,
                 is_completed: status === '' ? undefined : status === 'completed',
             })
