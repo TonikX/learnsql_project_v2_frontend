@@ -9,4 +9,12 @@ export const profileStatisticsService = {
 
         return response.data
     },
+
+    async getStudentProfileById(userId: number | string, sections?: string[]): Promise<StudentProfileResponse> {
+        const response = await apiClient.get<StudentProfileResponse>(`/api/student-profile/${userId}/`, {
+            params: sections?.length ? { sections: sections.join(',') } : undefined,
+        })
+
+        return response.data
+    },
 }

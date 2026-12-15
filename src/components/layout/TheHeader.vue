@@ -4,11 +4,15 @@ import AppIcon from '../ui/AppIcon.vue'
 import { useAuthStore } from '@/stores/authStore'
 import { useChatStore } from '@/stores/chatStore'
 import { useThemeStore } from '@/stores/themeStore'
+import { useUserStore } from '@/stores/userStore'
 import type { ThemeMode } from '@/types/theme'
 import { storeToRefs } from 'pinia'
 
 const auth = useAuthStore()
 const { isAuth } = storeToRefs(auth)
+const userStore = useUserStore()
+const { user } = storeToRefs(userStore)
+const showMyCourses = computed(() => isAuth.value && user.value?.role === 'student')
 const chatStore = useChatStore()
 const { isRoomsLoading: isChatsLoading, unreadRoomsCount } = storeToRefs(chatStore)
 const themeStore = useThemeStore()
@@ -120,7 +124,7 @@ onBeforeUnmount(() => {
                     <span class="hidden sm:inline">[ Все курсы ]</span>
                 </RouterLink>
 
-                <RouterLink v-if="isAuth" to="/courses/my" :class="['shrink-0 transition-colors', linkClass]">
+                <RouterLink v-if="showMyCourses" to="/courses/my" :class="['shrink-0 transition-colors', linkClass]">
                     <span class="sm:hidden">[Мои курсы]</span>
                     <span class="hidden sm:inline">[ Мои курсы ]</span>
                 </RouterLink>

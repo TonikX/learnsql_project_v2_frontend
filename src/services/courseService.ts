@@ -2,9 +2,9 @@ import apiClient from '@/api/client'
 
 import { type AxiosInstance } from 'axios'
 
-import type { Course, SectionMaterials, StatsResponse, TopicContent } from '@/types/courseTypes'
+import type { Course, SectionMaterials, TopicContent } from '@/types/courseTypes'
 import type { StudentCourse, PaginatedStudentCourses } from '@/types/courseTypes'
-import type { CourseProgressCard, CourseProgressResponse } from '@/types/profileCourseProgressTypes'
+import type { CourseGroupLeaderboardEntry, CourseGroupStatsResponse, CourseProgressCard, CourseProgressResponse } from '@/types/profileCourseProgressTypes'
 
 type StudentCoursesResponse = StudentCourse[] | PaginatedStudentCourses
 
@@ -38,9 +38,13 @@ class CourseService {
         return 'course' in response.data
     }
 
-    async getCourseStats(courseId: number, page: number): Promise<StatsResponse> {
-        const response = await this.api.get<StatsResponse>(`/api/group/statistic/${courseId}?page=${page}`)
-        return response.data
+    async getCourseGroupStats(courseId: number): Promise<{ scope: 'group' | 'all_participants', leaderboard: CourseGroupLeaderboardEntry[] }> {
+        const response = await this.api.get<CourseGroupStatsResponse>(`/api/student-profile/course/${courseId}/?tabs=group,all_participants`)
+        const group = response.data.tabs.group
+        if (group.scope !== null && group.leaderboard.length > 0)
+            return { scope: 'group', leaderboard: group.leaderboard }
+
+        return { scope: 'all_participants', leaderboard: response.data.tabs.all_participants.leaderboard }
     }
 
     async getCourseMaterials(courseId: number): Promise<SectionMaterials[]> {

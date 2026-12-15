@@ -19,10 +19,12 @@ import  useCourseDifficulty from '@/composables/courseDifficulty'
 import AppContainer from '../layout/AppContainer.vue'
 import IconTitle from '../ui/IconTitle.vue'
 import AppSectionTitle from '../ui/AppSectionTitle.vue'
-import type { SectionMaterials, SectionMaterialsUI, StudentInCourseStats } from '@/types/courseTypes'
+import type { SectionMaterials, SectionMaterialsUI } from '@/types/courseTypes'
+import type { CourseGroupLeaderboardEntry } from '@/types/profileCourseProgressTypes'
 import { ConnectionError, NotFoundError, ServerError } from '@/errors/network'
 import getStyle from '@/composables/styleGetter'
 import AppPagination from '../ui/AppPagination.vue'
+import TeacherCourseStudentsStatistics from './TeacherCourseStudentsStatistics.vue'
 import { useUserStore } from '@/stores/userStore.ts'
 
 
@@ -31,16 +33,28 @@ const { loadCourseStats, loadMaterials, loadMaterialsContent, getCachedTopic } =
 const { currentCourse, materials, materialsAlreadyLoaded } = storeToRefs(courseStore)
 
 const userStore = useUserStore()
-const { user } = userStore
+const { user } = storeToRefs(userStore)
 
 const themeStore = useThemeStore()
 const { resolvedTheme } = storeToRefs(themeStore)
 
-const stats = ref<StudentInCourseStats[]>([])
+const STATS_PER_PAGE = 10
+
+const stats = ref<CourseGroupLeaderboardEntry[]>([])
+const statScope = ref<'group' | 'all_participants'>('group')
 const statPage = ref(1)
 const totalPages = ref(1)
 const statLoading = ref(false)
 const statError = ref('')
+
+const statsTitle = computed(() =>
+    statScope.value === 'group' ? 'Статистика учебной группы' : 'Статистика по курсу'
+)
+
+const pagedStats = computed(() => {
+    const start = (statPage.value - 1) * STATS_PER_PAGE
+    return stats.value.slice(start, start + STATS_PER_PAGE)
+})
 
 const chartMetaColor = ref(getStyle('--text-main'))
 const chartKey = ref(0)
@@ -59,23 +73,21 @@ const handleStatLoad = async (page: number) => {
 
     try {
         statLoading.value = true
-        const statsData = await loadCourseStats(currentCourse.value.id, page)
+        const statsData = await loadCourseStats(currentCourse.value.id)
 
-        stats.value = statsData.results
-        totalPages.value = Math.floor(statsData.count / 10) + 1
-        statPage.value = page
+        stats.value = statsData.leaderboard
+        statScope.value = statsData.scope
+        totalPages.value = Math.max(1, Math.ceil(statsData.leaderboard.length / STATS_PER_PAGE))
+        statPage.value = Math.min(page, totalPages.value)
     } catch (err) {
         if (err instanceof ConnectionError)
             statError.value = "Ошибка подключения. Проверьте соединение с интернетом"
         else if (err instanceof NotFoundError)
-            statError.value = "Курс или группа не найдены"
+            statError.value = "Курс не найден"
         else if (err instanceof ServerError)
             statError.value = "Ошибка сервера. Попробуйте позже"
-        else 
+        else
             statError.value = "Неизвестная ошибка"
-
-        // console.error(err)
-        console.log("ERR=", statError.value)
     } finally {
         statLoading.value = false
     }
@@ -150,14 +162,14 @@ watch(resolvedTheme, () => {
     chartKey.value++
 })
 
-const chartData = computed(() => { 
+const chartData = computed(() => {
     return {
-        labels: stats.value.map(student => `${student.first_name} ${student.last_name}`),
+        labels: pagedStats.value.map(student => `${student.first_name} ${student.last_name}`),
         datasets: [
             {
-                data: stats.value.map(student => student.completed_tasks),
-                backgroundColor: stats.value.map(student => {
-                    return user?.username === student.username ? '#ED9121' : '#318CE7' 
+                data: pagedStats.value.map(student => student.completed_tasks),
+                backgroundColor: pagedStats.value.map(student => {
+                    return user.value?.username === student.username ? '#ED9121' : '#318CE7'
                 }),
                 categoryPercentage: 1.0,
                 barPercentage: 0.5,
@@ -212,9 +224,9 @@ const skeletonWidths = [95, 90, 82, 72, 72, 65, 60, 40, 35, 25]
         <div v-html="description" :class="[blockStyle, 'p-4 md:p-10']"></div>
     </div>
     
-    <AppSectionTitle title="Статистика учебной группы" icon="stats">
+    <AppSectionTitle :title="statsTitle" icon="stats">
         <div :class="[blockStyle, 'p-4 md:p-10 h-[500px]']">
-            <Bar v-if="!statLoading && !statError" :key="chartKey" :data="chartData" :options="chartOptions" />
+            <Bar v-if="!statLoading && !statError && pagedStats.length > 0" :key="chartKey" :data="chartData" :options="chartOptions" />
             <!-- Loading skeleton -->
             <div v-if="statLoading" class="size-full flex flex-col py-5">
                 <div 
@@ -230,6 +242,10 @@ const skeletonWidths = [95, 90, 82, 72, 72, 65, 60, 40, 35, 25]
             <div v-if="!statLoading && statError" class="size-full flex items-center justify-center">
                 <p class="text-danger text-lg">{{ statError }}</p>
             </div>
+            <!-- Empty state -->
+            <div v-if="!statLoading && !statError && stats.length === 0" class="size-full flex items-center justify-center">
+                <p class="text-lg">Нет данных для отображения</p>
+            </div>
         </div>
 
         <AppPagination
@@ -241,6 +257,11 @@ const skeletonWidths = [95, 90, 82, 72, 72, 65, 60, 40, 35, 25]
         >
         </AppPagination>
     </AppSectionTitle>
+
+    <TeacherCourseStudentsStatistics
+        v-if="user && user.role !== 'student' && currentCourse"
+        :course-id="currentCourse.id"
+    />
 
     <AppSectionTitle v-if="materialsAlreadyLoaded" title="Методические материалы" icon="materials">
         <div :class="[blockStyle, 'flex']">
