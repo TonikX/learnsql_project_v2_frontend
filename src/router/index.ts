@@ -78,6 +78,12 @@ const routes: RouteRecordRaw[] = [
                 meta: { requiresAuth: true }
             },
             {
+                path: 'students/:user_id/profile',
+                name: 'student-profile',
+                component: () => import('@/views/StudentProfileView.vue'),
+                meta: { requiresAuth: true }
+            },
+            {
                 path: 'courses/:course_id',
                 name: 'course',
                 component: () => import('@/views/CourseView.vue'),

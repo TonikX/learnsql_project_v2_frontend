@@ -46,7 +46,8 @@ const handleLoadCourse = async (courseId: number) => {
     try {
         await loadCurrentCourse(courseId)
         await getCourseTasks(courseId)
-        await toggleTaskLoading(handleChangeTask, currentTaskId.value)
+        if (route.params.task_id !== undefined)
+            await toggleTaskLoading(handleChangeTask, currentTaskId.value)
     } catch (err) {
         if (err instanceof NotFoundError) 
             router.replace({ name: 'not_found' })
@@ -62,7 +63,7 @@ const handleLoadCourse = async (courseId: number) => {
 const handleChangeTask = async (taskId: number) => {
     const courseId = Number(route.params.course_id)
 
-    if (Number.isNaN(courseId) || Number.isNaN(taskId))
+    if (Number.isNaN(courseId) || Number.isNaN(taskId) || taskId <= 0)
         return
 
     saveSolution()

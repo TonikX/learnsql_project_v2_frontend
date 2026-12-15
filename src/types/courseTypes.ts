@@ -22,19 +22,6 @@ export interface PaginatedStudentCourses {
     results: StudentCourse[]
 }
 
-export interface StudentInCourseStats {
-    username: string
-    first_name: string
-    last_name: string
-    all_tasks: number
-    completed_tasks: number
-}
-
-export interface StatsResponse {
-    count: number,
-    results: StudentInCourseStats[]
-}
-
 export interface SectionTopic {
     id: number
     topic_name: string
