@@ -32,6 +32,11 @@ const routes: RouteRecordRaw[] = [
                 meta: { hideFooter: true }
             },
             {
+                path: 'textbook/:lesson(\\d+)?',
+                name: 'textbook',
+                component: () => import('@/views/TextbookView.vue'),
+            },
+            {
                 path: 'faq',
                 name: 'faq',
                 component: () => import('@/views/FaqView.vue')

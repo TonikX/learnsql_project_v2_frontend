@@ -20,6 +20,7 @@ import { useUserStore } from '@/stores/userStore.ts'
 const courseStore = useCoursesStore()
 const { loadCourseStats, loadMaterials, loadMaterialsContent, getCachedTopic } = courseStore
 const { currentCourse, materials, materialsAlreadyLoaded } = storeToRefs(courseStore)
+const hasTextbook = computed(() => currentCourse.value?.id === 22)
 
 const userStore = useUserStore()
 const { user } = storeToRefs(userStore)
@@ -321,8 +322,16 @@ const skeletonWidths = [95, 90, 82, 72, 72, 65, 60, 40, 35, 25]
         :course-id="currentCourse.id"
     />
 
-    <AppSectionTitle v-if="materialsAlreadyLoaded" title="Методические материалы" icon="materials">
-        <div :class="[blockStyle, 'flex']">
+    <AppSectionTitle v-if="hasTextbook || materialsAlreadyLoaded" title="Методические материалы" icon="materials">
+        <RouterLink v-if="hasTextbook" to="/textbook"
+            class="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-course-grid-stroke bg-course-grid p-5 hover:border-current">
+            <span>
+                <strong class="block text-lg">Учебник SQL · Оператор SELECT</strong>
+                <span class="text-sm">15 уроков с примерами и практикой в MySQL без расхода попыток</span>
+            </span>
+            <span class="rounded-md bg-primary-action px-4 py-2 text-white">Открыть учебник →</span>
+        </RouterLink>
+        <div v-if="materialsAlreadyLoaded" :class="[blockStyle, 'flex']">
             <div :class="[materialsBaseStyle, 'w-1/4']">
                 <!-- sections list -->
                 <ul> 
