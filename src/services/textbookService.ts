@@ -17,9 +17,6 @@ export interface Textbook {
         result: ResultTable
         explanation: string
         mistake: string
-        exercise: string
-        answer: string
-        note: string
     }[]
 }
 
@@ -49,7 +46,6 @@ export interface OutlineItem {
     section: string
     section_id: number
     completed: boolean
-    practice: number | null
 }
 
 export interface CourseBook {
@@ -82,11 +78,30 @@ export async function saveProgress(course: number, lesson: number, completed: bo
     await apiClient.put(`/api/courses/${course}/lessons/${lesson}/`, { completed })
 }
 
-export async function runPractice(topic: number, sql: string, grade: boolean, signal: AbortSignal,
-    context?: { course_id: number, lesson_id: number }): Promise<PracticeResult> {
-    const url = '/api/course-22/practice/'
+export interface Exercise {
+    id: number
+    title: string
+    text: string
+    hint: string
+    answer?: string
+    note?: string
+    database: string
+    second: boolean
+    tables: { name: string, columns: string[] }[]
+}
+
+export type ExerciseScope = { course_id: number, lesson_id: number } | { topic: number }
+
+const url = '/api/lesson-exercises/'
+
+export async function loadExercises(scope: ExerciseScope, signal: AbortSignal) {
+    return (await apiClient.get<Exercise[]>(url, { params: scope, signal })).data
+}
+
+export async function runPractice(exerciseId: number, sql: string, grade: boolean, signal: AbortSignal,
+    scope: ExerciseScope): Promise<PracticeResult> {
     try {
-        const { data } = await apiClient.post<{ ticket: string }>(url, { topic, sql, grade, ...context }, { signal })
+        const { data } = await apiClient.post<{ ticket: string }>(url, { exercise_id: exerciseId, sql, grade, ...scope }, { signal })
         const deadline = Date.now() + 60000
         while (!signal.aborted && Date.now() < deadline) {
             await new Promise(resolve => setTimeout(resolve, 750))

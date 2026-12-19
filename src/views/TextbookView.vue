@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { highlight, languages } from 'prismjs'
 import 'prismjs/components/prism-sql'
 import { useAuthStore } from '@/stores/authStore'
-import { bookLink, courseBook, loadTextbook, runPractice, type CourseBook, type PracticeResult, type Textbook } from '@/services/textbookService'
+import { bookLink, courseBook, loadTextbook, type CourseBook, type Textbook } from '@/services/textbookService'
 import TextbookTable from '@/components/courses/TextbookTable.vue'
+import LessonExercises from '@/components/courses/LessonExercises.vue'
 import LessonContent from '@/components/courses/LessonContent.vue'
 import { backendUrl } from '@/config/backend'
 
@@ -18,19 +19,17 @@ const course = computed(() => Number(route.params.course || 22))
 const bookId = computed(() => route.params.book === undefined ? undefined : Number(route.params.book))
 const outline = ref<CourseBook>()
 const items = computed(() => outline.value?.lessons ?? book.value?.lessons.map((lesson, i) => ({
-    id: i + 1, title: lesson.title, completed: false, section: '', section_id: 0, practice: i + 1,
+    id: i + 1, title: lesson.title, completed: false, section: '', section_id: 0,
 })) ?? [])
 const topic = computed(() => Number(route.params.lesson || items.value[0]?.id))
 const index = computed(() => items.value.findIndex(item => item.id === topic.value))
 const current = computed(() => items.value[index.value])
-const lesson = computed(() => current.value?.practice ? book.value?.lessons[current.value.practice - 1] : undefined)
+const lesson = computed(() => book.value?.lessons[index.value])
+const scope = computed(() => outline.value
+    ? { course_id: course.value, lesson_id: topic.value }
+    : { topic: topic.value })
 const count = computed(() => items.value.filter(item => item.completed).length)
 const drafts = ref<Record<number, string>>({})
-const result = ref<PracticeResult>()
-const busy = ref(false)
-const graded = ref(false)
-let request: AbortController | undefined
-
 const link = (i: number) => bookId.value === undefined
     ? { name: 'textbook', params: { lesson: i + 1 } }
     : bookLink(course.value, bookId.value, items.value[i]?.id)
@@ -46,7 +45,7 @@ watch([course, bookId, retry], async ([id, bid], _, cleanup) => {
     drafts.value = {}
     try {
         const data = bid === undefined ? undefined : await courseBook(id, bid)
-        const examples = !data || data.lessons.some(item => item.practice) ? await loadTextbook() : undefined
+        const examples = data ? undefined : await loadTextbook()
         if (active) {
             outline.value = data
             book.value = examples
@@ -55,33 +54,6 @@ watch([course, bookId, retry], async ([id, bid], _, cleanup) => {
         if (active) failed.value = true
     }
 }, { immediate: true })
-
-async function execute(grade: boolean) {
-    if (busy.value || !auth.isAuth || !current.value?.practice) return
-    const sql = drafts.value[topic.value]?.trim()
-    if (!sql) {
-        result.value = { error: 'Сначала напишите запрос.' }
-        return
-    }
-    const controller = new AbortController()
-    request = controller
-    busy.value = true
-    graded.value = grade
-    result.value = undefined
-    const response = await runPractice(current.value.practice, sql, grade, controller.signal,
-        outline.value ? { course_id: course.value, lesson_id: topic.value } : undefined)
-    if (!controller.signal.aborted) {
-        result.value = response
-        busy.value = false
-    }
-}
-
-watch([topic, course, bookId], () => {
-    request?.abort()
-    result.value = undefined
-    busy.value = false
-})
-onUnmounted(() => request?.abort())
 
 </script>
 
@@ -134,7 +106,6 @@ onUnmounted(() => request?.abort())
                     <TextbookTable v-for="table in book.tables" :key="table.title" :title="table.title" :table="table" />
                     <p class="text-sm">{{ book.extra }}</p>
                 </details>
-                <template v-if="!outline">
                 <h3>{{ lesson.question }}</h3>
                 <p>{{ lesson.intro }}</p>
                 <pre><code v-html="formatSQL(lesson.example)"></code></pre>
@@ -145,36 +116,10 @@ onUnmounted(() => request?.abort())
                 </aside>
                 </template>
 
-                <h3>Попробуйте сами</h3>
-                <p>{{ lesson.exercise }}</p>
-                <div v-if="auth.isAuth" class="my-4 rounded-lg bg-course-grid p-4">
-                    <label for="sql" class="text-sm font-bold">MySQL · один SELECT без комментариев</label>
-                    <textarea id="sql" v-model="drafts[topic]" :readonly="busy" rows="5" maxlength="8192"
-                        placeholder="SELECT …" spellcheck="false" autocapitalize="off"
-                        class="my-3 block w-full rounded-md bg-zinc-900 p-4 font-mono text-white"
-                        @input="result = undefined" @keydown.ctrl.enter.prevent="execute(true)" @keydown.meta.enter.prevent="execute(true)"></textarea>
-                    <div class="flex flex-wrap gap-3 text-sm">
-                        <button :disabled="busy" class="bg-primary-action text-white hover:bg-primary-action-hover" @click="execute(true)">Проверить ответ</button>
-                        <button :disabled="busy" class="border border-course-grid-stroke" @click="execute(false)">Выполнить</button>
-                    </div>
-                    <p class="mt-3 text-sm">Попытки курса не расходуются. Проверяем порядок столбцов и повторы строк на двух наборах данных. Порядок строк свободный.</p>
-                    <p role="status" class="mt-2 break-words font-bold">
-                        <template v-if="busy">Выполняем запрос…</template>
-                        <template v-else-if="result">{{ result.error || (graded ? 'Верно! Оба набора данных совпали.' : 'Запрос выполнен без проверки.') }}</template>
-                    </p>
-                    <p v-if="result?.second" class="text-sm">{{ book.extra }}</p>
-                    <TextbookTable v-if="result?.actual" title="Ваш результат" :table="result.actual" />
-                    <TextbookTable v-if="result?.expected" title="Ожидалось" :table="result.expected" />
-                </div>
+                <LessonExercises v-if="auth.isAuth" :scope="scope" :drafts="drafts" />
                 <RouterLink v-else :to="{ name: 'login', query: { redirect: route.fullPath } }" class="accent my-4 block underline">
                     Войти для практики в MySQL →
                 </RouterLink>
-                <details>
-                    <summary>Показать решение</summary>
-                    <pre><code v-html="formatSQL(lesson.answer)"></code></pre>
-                    <p>{{ lesson.note }}</p>
-                </details>
-                </template>
                 <nav aria-label="Переход между уроками" class="accent mt-8 flex justify-between border-t border-course-grid-stroke pt-5 text-sm">
                     <RouterLink v-if="index > 0" :to="link(index - 1)">← Назад</RouterLink>
                     <RouterLink v-if="index + 1 < items.length" class="ml-auto" :to="link(index + 1)">Следующий урок →</RouterLink>
