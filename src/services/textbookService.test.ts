@@ -25,6 +25,19 @@ describe('Практика в учебнике', () => {
         expect(apiClient.get).toHaveBeenCalledWith('/api/course-22/practice/a%3Ab/', { signal })
     })
 
+    it('передаёт курс и идентификатор урока отдельно от номера упражнения', async () => {
+        vi.useFakeTimers()
+        const signal = new AbortController().signal
+        vi.mocked(apiClient.post).mockResolvedValue({ data: { ticket: 'lesson' } })
+        vi.mocked(apiClient.get).mockResolvedValue({ status: 200, data: { actual: { rows: [] } } })
+        const result = runPractice(2, 'SELECT 1', false, signal, { course_id: 7, lesson_id: 42 })
+        await vi.runAllTimersAsync()
+        await result
+        expect(apiClient.post).toHaveBeenCalledWith('/api/course-22/practice/', {
+            topic: 2, course_id: 7, lesson_id: 42, sql: 'SELECT 1', grade: false,
+        }, { signal })
+    })
+
     it('прекращает опрос при уходе с урока', async () => {
         vi.useFakeTimers()
         const controller = new AbortController()

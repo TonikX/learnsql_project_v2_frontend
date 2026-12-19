@@ -129,8 +129,7 @@ onBeforeUnmount(() => {
                     <span class="hidden sm:inline">[ Мои курсы ]</span>
                 </RouterLink>
 
-                <RouterLink to="/textbook" :class="['shrink-0 transition-colors', linkClass, { 'underline underline-offset-4': $route.name === 'textbook' }]"
-                    :aria-current="$route.name === 'textbook' ? 'page' : undefined">
+                <RouterLink to="/textbooks" :class="['shrink-0 transition-colors', linkClass, { 'underline underline-offset-4': $route.path.startsWith('/textbook') }]">
                     <span class="sm:hidden">[Учебник]</span>
                     <span class="hidden sm:inline">[ Учебник ]</span>
                 </RouterLink>

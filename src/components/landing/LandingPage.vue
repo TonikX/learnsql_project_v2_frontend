@@ -5,6 +5,7 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 import { useThemeStore } from '@/stores/themeStore'
 import { useAuthStore } from '@/stores/authStore'
 import DatabaseSchemaIllustration from './DatabaseSchemaIllustration.vue'
+import BookIndex from '@/components/courses/BookIndex.vue'
 import {
     landingFeatures,
     landingStats,
@@ -94,6 +95,9 @@ function getStepIndicatorClass(step: LearningStep) {
                                     Смотреть курсы
                                 </RouterLink>
                             </div>
+                            <RouterLink to="#textbooks" class="mt-5 inline-flex items-center gap-2 underline underline-offset-4">
+                                Учебники по курсам ↓
+                            </RouterLink>
 
                             <div class="mt-8 w-full xl:mt-0 xl:flex xl:flex-1 xl:items-center">
                                 <div class="grid w-full max-w-[650px] grid-cols-2 items-center gap-y-6 rounded-[19px] border-2 border-app-border bg-card-surface-gradient px-5 py-7 sm:grid-cols-4 xl:grid-cols-2 xl:gap-y-7 xl:px-7 xl:py-8 2xl:grid-cols-4 2xl:px-8 2xl:py-9">
@@ -185,6 +189,16 @@ function getStepIndicatorClass(step: LearningStep) {
                 </div>
             </section>
 
+            <section id="textbooks" class="mx-auto mt-12 w-full max-w-[1635px] px-4 sm:px-5">
+                <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="text-2xl font-bold">Учебники по курсам</h2>
+                    <RouterLink to="/textbooks" class="underline">Весь указатель →</RouterLink>
+                </div>
+                <BookIndex />
+                <RouterLink v-if="!isAuth" to="/login?redirect=/textbooks" class="mt-4 inline-block underline">
+                    Войти и открыть материалы курсов
+                </RouterLink>
+            </section>
             <section class="mx-auto mt-14 w-full max-w-[1635px] px-4 sm:px-5 xl:mt-[110px]">
                 <div class="rounded-[9px] border-2 border-app-border bg-panel-gradient px-5 py-10 sm:px-8 xl:min-h-[523px] xl:px-[38px] xl:py-[58px]">
                     <div class="text-center">

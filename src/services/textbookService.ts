@@ -36,10 +36,57 @@ export async function loadTextbook() {
     return data
 }
 
-export async function runPractice(topic: number, sql: string, grade: boolean, signal: AbortSignal): Promise<PracticeResult> {
+export interface BookEntry {
+    course_id: number
+    course_title: string
+    book_id: number
+    title: string
+}
+
+export interface OutlineItem {
+    id: number
+    title: string
+    section: string
+    section_id: number
+    completed: boolean
+    practice: number | null
+}
+
+export interface CourseBook {
+    title: string
+    course_title: string
+    lessons: OutlineItem[]
+}
+
+export function bookLink(course: number, book: number, lesson?: number) {
+    return { name: 'course-textbook', params: { course, book, lesson } }
+}
+
+export async function catalogue(course?: number) {
+    return (await apiClient.get<BookEntry[]>(course ? `/api/courses/${course}/textbooks/` : '/api/textbooks/')).data
+}
+
+export async function courseBook(course: number, book: number) {
+    return (await apiClient.get<CourseBook>(`/api/courses/${course}/textbooks/${book}/`)).data
+}
+
+export async function taskTheory(course: number, task: number) {
+    return (await apiClient.get<(OutlineItem & { book_id: number })[]>(`/api/courses/${course}/tasks/${task}/theory/`)).data
+}
+
+export async function lessonBody(course: number, lesson: number) {
+    return (await apiClient.get<{ content: string }>(`/api/courses/${course}/lessons/${lesson}/`)).data.content
+}
+
+export async function saveProgress(course: number, lesson: number, completed: boolean) {
+    await apiClient.put(`/api/courses/${course}/lessons/${lesson}/`, { completed })
+}
+
+export async function runPractice(topic: number, sql: string, grade: boolean, signal: AbortSignal,
+    context?: { course_id: number, lesson_id: number }): Promise<PracticeResult> {
     const url = '/api/course-22/practice/'
     try {
-        const { data } = await apiClient.post<{ ticket: string }>(url, { topic, sql, grade }, { signal })
+        const { data } = await apiClient.post<{ ticket: string }>(url, { topic, sql, grade, ...context }, { signal })
         const deadline = Date.now() + 60000
         while (!signal.aborted && Date.now() < deadline) {
             await new Promise(resolve => setTimeout(resolve, 750))
@@ -49,7 +96,7 @@ export async function runPractice(topic: number, sql: string, grade: boolean, si
         }
         return { error: 'Песочница не ответила за минуту.' }
     } catch (error) {
-        if (error instanceof NotFoundError) return { error: 'Проверьте доступ к курсу № 22 или запустите запрос заново.' }
+        if (error instanceof NotFoundError) return { error: 'Проверьте доступ к курсу или запустите запрос заново.' }
         if (getApiErrorStatus(error) === 429) return { error: 'Слишком много запусков. Подождите минуту.' }
         return { error: extractApiErrorMessage(error, 'Песочница временно недоступна.') }
     }

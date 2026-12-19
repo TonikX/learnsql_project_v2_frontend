@@ -13,6 +13,7 @@ import ProblemDescription from '../ProblemDescription.vue'
 import ProblemLayout from '@/components/layout/ProblemLayout.vue'
 import { useCurrentTaskId, useCurrentTaskSeqNum } from '@/composables/currentTaskId.ts'
 import Discussion from './Discussion.vue'
+import TaskTheory from './TaskTheory.vue'
 import { useChatStore } from '@/stores/chatStore.ts'
 
 
@@ -153,6 +154,8 @@ watch(currentTaskId, async (taskId: number) => {
                         <ResultsTable :results="queryData" :columns="columnCount" />
                     </template>
                 </div>
+                <TaskTheory :course="courseId" :task="currentTask.details.id"
+                    :incorrect="currentResult?.status === 'error'" />
             </template>
 
             <template #description>

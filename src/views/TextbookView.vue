@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { highlight, languages } from 'prismjs'
 import 'prismjs/components/prism-sql'
 import { useAuthStore } from '@/stores/authStore'
-import { loadTextbook, runPractice, type PracticeResult, type Textbook } from '@/services/textbookService'
+import { bookLink, courseBook, loadTextbook, runPractice, type CourseBook, type PracticeResult, type Textbook } from '@/services/textbookService'
 import TextbookTable from '@/components/courses/TextbookTable.vue'
+import LessonContent from '@/components/courses/LessonContent.vue'
 import { backendUrl } from '@/config/backend'
 
 const route = useRoute()
@@ -13,28 +14,50 @@ const router = useRouter()
 const auth = useAuthStore()
 const book = ref<Textbook>()
 const failed = ref(false)
-const topic = computed(() => Number(route.params.lesson || 1))
-const lesson = computed(() => book.value?.lessons[topic.value - 1])
+const course = computed(() => Number(route.params.course || 22))
+const bookId = computed(() => route.params.book === undefined ? undefined : Number(route.params.book))
+const outline = ref<CourseBook>()
+const items = computed(() => outline.value?.lessons ?? book.value?.lessons.map((lesson, i) => ({
+    id: i + 1, title: lesson.title, completed: false, section: '', section_id: 0, practice: i + 1,
+})) ?? [])
+const topic = computed(() => Number(route.params.lesson || items.value[0]?.id))
+const index = computed(() => items.value.findIndex(item => item.id === topic.value))
+const current = computed(() => items.value[index.value])
+const lesson = computed(() => current.value?.practice ? book.value?.lessons[current.value.practice - 1] : undefined)
+const count = computed(() => items.value.filter(item => item.completed).length)
 const drafts = ref<Record<number, string>>({})
 const result = ref<PracticeResult>()
 const busy = ref(false)
 const graded = ref(false)
 let request: AbortController | undefined
 
-const link = (n: number) => ({ name: 'textbook', params: { lesson: n } })
+const link = (i: number) => bookId.value === undefined
+    ? { name: 'textbook', params: { lesson: i + 1 } }
+    : bookLink(course.value, bookId.value, items.value[i]?.id)
 const formatSQL = (sql: string) => highlight(sql, languages.sql!, 'sql')
 
-async function load() {
+const retry = ref(0)
+watch([course, bookId, retry], async ([id, bid], _, cleanup) => {
+    let active = true
+    cleanup(() => { active = false })
     failed.value = false
+    book.value = undefined
+    outline.value = undefined
+    drafts.value = {}
     try {
-        book.value = await loadTextbook()
+        const data = bid === undefined ? undefined : await courseBook(id, bid)
+        const examples = !data || data.lessons.some(item => item.practice) ? await loadTextbook() : undefined
+        if (active) {
+            outline.value = data
+            book.value = examples
+        }
     } catch {
-        failed.value = true
+        if (active) failed.value = true
     }
-}
+}, { immediate: true })
 
 async function execute(grade: boolean) {
-    if (busy.value || !auth.isAuth) return
+    if (busy.value || !auth.isAuth || !current.value?.practice) return
     const sql = drafts.value[topic.value]?.trim()
     if (!sql) {
         result.value = { error: 'Сначала напишите запрос.' }
@@ -45,62 +68,73 @@ async function execute(grade: boolean) {
     busy.value = true
     graded.value = grade
     result.value = undefined
-    const response = await runPractice(topic.value, sql, grade, controller.signal)
+    const response = await runPractice(current.value.practice, sql, grade, controller.signal,
+        outline.value ? { course_id: course.value, lesson_id: topic.value } : undefined)
     if (!controller.signal.aborted) {
         result.value = response
         busy.value = false
     }
 }
 
-watch(topic, () => {
+watch([topic, course, bookId], () => {
     request?.abort()
     result.value = undefined
     busy.value = false
 })
 onUnmounted(() => request?.abort())
-onMounted(load)
+
 </script>
 
 <template>
     <div class="mx-auto max-w-[1240px] px-4 py-6 sm:px-8 lg:py-10">
         <p v-if="failed" role="alert">
             Не удалось загрузить учебник.
-            <button type="button" class="underline" @click="load">Попробовать снова</button>
+            <button type="button" class="underline" @click="retry++">Попробовать снова</button>
         </p>
-        <p v-else-if="!book" role="status">Загрузка учебника…</p>
+        <p v-else-if="!book && !outline" role="status">Загрузка учебника…</p>
         <div v-else class="grid items-start gap-6 lg:grid-cols-[290px_minmax(0,1fr)] lg:gap-12">
             <nav aria-label="Оглавление учебника" class="min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
-                <h1 class="text-xl font-bold">Учебник SQL</h1>
-                <RouterLink v-if="auth.isAuth" to="/courses/22/details" class="accent text-sm hover:underline">
-                    К курсу «Оператор SELECT» ↗
+                <RouterLink to="/textbooks" class="accent text-sm">← Учебники по курсам</RouterLink>
+                <h1 class="my-2 text-xl font-bold">{{ outline?.title ?? 'Учебник SQL' }}</h1>
+                <RouterLink v-if="auth.isAuth" :to="'/courses/' + course + '/details'" class="accent text-sm hover:underline">
+                    К курсу «{{ outline?.course_title ?? 'Оператор SELECT' }}» ↗
                 </RouterLink>
+                <div v-if="outline" class="my-3 text-sm">
+                    Изучено {{ count }} из {{ items.length }}
+                    <progress class="block w-full" :value="count" :max="items.length || 1"></progress>
+                </div>
                 <select class="mt-4 w-full rounded-md border border-course-grid-stroke bg-bg p-2 lg:hidden"
-                    aria-label="Выберите урок" :value="topic"
+                    aria-label="Выберите урок" :value="index"
                     @change="router.push(link(Number(($event.target as HTMLSelectElement).value)))">
-                    <option v-for="(item, i) in book.lessons" :key="i" :value="i + 1">{{ i + 1 }}. {{ item.title }}</option>
+                    <option v-for="(item, i) in items" :key="i" :value="i">{{ item.completed ? "✓ " : "" }}{{ i + 1 }}. {{ item.title }}</option>
                 </select>
                 <ol class="mt-5 hidden space-y-1 text-sm lg:block">
-                    <li v-for="(item, i) in book.lessons" :key="i">
-                        <RouterLink :to="link(i + 1)" :aria-current="topic === i + 1 ? 'step' : undefined"
+                    <li v-for="(item, i) in items" :key="i">
+                        <p v-if="item.section && item.section_id !== items[i-1]?.section_id" class="pt-3 font-semibold">{{ item.section }}</p>
+                        <RouterLink :to="link(i)" :aria-current="index === i ? 'step' : undefined"
                             class="flex gap-3 rounded-md px-3 py-2 hover:underline"
-                            :class="{ 'bg-course-grid font-bold': topic === i + 1 }">
-                            <span class="accent">{{ String(i + 1).padStart(2, '0') }}</span>{{ item.title }}
+                            :class="{ 'bg-course-grid font-bold': index === i }">
+                            <span class="accent">{{ item.completed ? '✓' : String(i + 1).padStart(2, '0') }}</span>{{ item.title }}
                         </RouterLink>
                     </li>
                 </ol>
             </nav>
-            <p v-if="!lesson">Урок не найден. <RouterLink to="/textbook" class="underline">К первому уроку</RouterLink></p>
+            <p v-if="!current">Урок не найден. <RouterLink :to="link(0)" class="underline">К первому уроку</RouterLink></p>
             <article v-else :key="topic" class="min-w-0 leading-7">
                 <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span class="accent font-semibold">Урок {{ topic }} из {{ book.lessons.length }}</span>
-                    <a class="hover:underline" :href="backendUrl + '/api/course-22/library.sql'" download>↓ library.sql</a>
+                    <span class="accent font-semibold">Урок {{ index + 1 }} из {{ items.length }}</span>
+                    <a v-if="lesson" class="hover:underline" :href="backendUrl + '/api/course-22/library.sql'" download>↓ library.sql</a>
                 </div>
-                <h2 class="my-4 text-2xl font-bold sm:text-4xl">{{ lesson.title }}</h2>
+                <p v-if="outline" class="mt-3 text-sm lg:hidden">{{ current.section }}</p>
+                <h2 class="my-4 text-2xl font-bold sm:text-4xl">{{ current.title }}</h2>
+                <LessonContent v-if="outline" :lesson="current" :course="course" @completed="current.completed = $event" />
+                <template v-if="lesson && book">
                 <details class="rounded-lg bg-course-grid px-4 py-3">
                     <summary>Исходные таблицы · books и instances</summary>
                     <TextbookTable v-for="table in book.tables" :key="table.title" :title="table.title" :table="table" />
                     <p class="text-sm">{{ book.extra }}</p>
                 </details>
+                <template v-if="!outline">
                 <h3>{{ lesson.question }}</h3>
                 <p>{{ lesson.intro }}</p>
                 <pre><code v-html="formatSQL(lesson.example)"></code></pre>
@@ -109,6 +143,7 @@ onMounted(load)
                 <aside class="my-5 border-l-4 border-amber-500 bg-amber-500/10 px-4 py-3">
                     <strong>Где легко ошибиться.</strong> {{ lesson.mistake }}
                 </aside>
+                </template>
 
                 <h3>Попробуйте сами</h3>
                 <p>{{ lesson.exercise }}</p>
@@ -139,9 +174,10 @@ onMounted(load)
                     <pre><code v-html="formatSQL(lesson.answer)"></code></pre>
                     <p>{{ lesson.note }}</p>
                 </details>
+                </template>
                 <nav aria-label="Переход между уроками" class="accent mt-8 flex justify-between border-t border-course-grid-stroke pt-5 text-sm">
-                    <RouterLink v-if="topic > 1" :to="link(topic - 1)">← Назад</RouterLink>
-                    <RouterLink v-if="topic < book.lessons.length" class="ml-auto" :to="link(topic + 1)">Следующий урок →</RouterLink>
+                    <RouterLink v-if="index > 0" :to="link(index - 1)">← Назад</RouterLink>
+                    <RouterLink v-if="index + 1 < items.length" class="ml-auto" :to="link(index + 1)">Следующий урок →</RouterLink>
                 </nav>
             </article>
         </div>

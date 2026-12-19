@@ -8,6 +8,7 @@ import  useCourseDifficulty from '@/composables/courseDifficulty'
 import AppContainer from '../layout/AppContainer.vue'
 import IconTitle from '../ui/IconTitle.vue'
 import AppSectionTitle from '../ui/AppSectionTitle.vue'
+import BookIndex from './BookIndex.vue'
 import type { SectionMaterials, SectionMaterialsUI } from '@/types/courseTypes'
 import type { CourseGroupLeaderboardEntry } from '@/types/profileCourseProgressTypes'
 import { ConnectionError, NotFoundError, ServerError } from '@/errors/network'
@@ -20,7 +21,7 @@ import { useUserStore } from '@/stores/userStore.ts'
 const courseStore = useCoursesStore()
 const { loadCourseStats, loadMaterials, loadMaterialsContent, getCachedTopic } = courseStore
 const { currentCourse, materials, materialsAlreadyLoaded } = storeToRefs(courseStore)
-const hasTextbook = computed(() => currentCourse.value?.id === 22)
+const hasTextbook = ref(false)
 
 const userStore = useUserStore()
 const { user } = storeToRefs(userStore)
@@ -322,15 +323,8 @@ const skeletonWidths = [95, 90, 82, 72, 72, 65, 60, 40, 35, 25]
         :course-id="currentCourse.id"
     />
 
-    <AppSectionTitle v-if="hasTextbook || materialsAlreadyLoaded" title="Методические материалы" icon="materials">
-        <RouterLink v-if="hasTextbook" to="/textbook"
-            class="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-course-grid-stroke bg-course-grid p-5 hover:border-current">
-            <span>
-                <strong class="block text-lg">Учебник SQL · Оператор SELECT</strong>
-                <span class="text-sm">15 уроков с примерами и практикой в MySQL без расхода попыток</span>
-            </span>
-            <span class="rounded-md bg-primary-action px-4 py-2 text-white">Открыть учебник →</span>
-        </RouterLink>
+    <AppSectionTitle v-if="currentCourse" v-show="hasTextbook || materialsAlreadyLoaded || currentCourse.id === 22" title="Методические материалы" icon="materials">
+        <BookIndex class="mt-4" :course="currentCourse.id" @available="hasTextbook = $event" />
         <div v-if="materialsAlreadyLoaded" :class="[blockStyle, 'flex']">
             <div :class="[materialsBaseStyle, 'w-1/4']">
                 <!-- sections list -->
