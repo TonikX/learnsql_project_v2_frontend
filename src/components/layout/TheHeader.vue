@@ -113,7 +113,7 @@ onBeforeUnmount(() => {
 <template>
     <header :class="['sticky top-0 z-40 border-b font-mono', headerClass]">
         <div class="mx-auto flex h-14 w-full items-center justify-between gap-1 px-2 py-0 sm:px-4 lg:px-6 min-[1280px]:max-w-[90%] min-[1280px]:px-8">
-            <nav class="flex min-w-0 flex-1 flex-nowrap items-center gap-[3px] text-[9px] font-medium leading-none min-[360px]:text-[10px] sm:gap-2 sm:text-[14px] md:text-[15px] min-[1280px]:text-[20px]">
+            <nav class="grid min-w-0 flex-1 grid-cols-[auto_auto] items-center justify-start gap-x-2 gap-y-2 text-[11px] font-medium leading-none min-[460px]:flex min-[460px]:flex-wrap sm:text-[13px] md:text-[15px] xl:text-[17px] min-[1500px]:text-[20px]">
                 <RouterLink to="/" :class="['shrink-0 transition-colors', linkClass]">
                     <span class="sm:hidden">[Learn SQL]</span>
                     <span class="hidden sm:inline">[ Learn SQL ]</span>
@@ -128,9 +128,14 @@ onBeforeUnmount(() => {
                     <span class="sm:hidden">[Мои курсы]</span>
                     <span class="hidden sm:inline">[ Мои курсы ]</span>
                 </RouterLink>
+
+                <RouterLink to="/textbooks" :class="['shrink-0 transition-colors', linkClass, { 'underline underline-offset-4': $route.path.startsWith('/textbook') }]">
+                    <span class="sm:hidden">[Учебник]</span>
+                    <span class="hidden sm:inline">[ Учебник ]</span>
+                </RouterLink>
             </nav>
 
-            <nav class="flex shrink-0 flex-nowrap items-center gap-1 text-[11px] font-medium leading-none min-[360px]:text-[12px] sm:gap-2 sm:text-[14px] md:text-[15px] min-[1280px]:text-[20px]">
+            <nav class="flex shrink-0 flex-nowrap items-center gap-1 text-[11px] font-medium leading-none min-[360px]:text-[12px] sm:gap-2 sm:text-[13px] md:text-[15px] xl:text-[17px] min-[1500px]:text-[20px]">
                 <div ref="themeMenuRef" class="relative">
                     <button
                         type="button"
