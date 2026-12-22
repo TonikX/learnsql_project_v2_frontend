@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
-import type { Course, SectionMaterials, SectionTopic, StudentCourse, TopicContent } from '@/types/courseTypes'
+import { ref } from 'vue'
+import type { Course, StudentCourse } from '@/types/courseTypes'
+import type { BookEntry } from '@/services/textbookService'
 import courseService from '@/services/courseService'
 import { loaderFactory } from '@/utils/loadersFactory'
 
@@ -8,7 +9,8 @@ import { loaderFactory } from '@/utils/loadersFactory'
 export const useCoursesStore = defineStore('courses', () => {
     const courses = ref<Course[]>([])
     const enrolledIds: Set<number> = new Set()
-    const materials = ref<SectionMaterials[]>([])
+    const courseBooks = ref<BookEntry[]>([])
+    const booksFailed = ref(false)
     const currentCourse = ref<Course | null>(null)
     const courseLoading = ref(false)
 
@@ -58,37 +60,9 @@ export const useCoursesStore = defineStore('courses', () => {
 
     const isEnrolled = (courseId: number) => enrolledIds.has(courseId)
 
-    const loadMaterials = async (courseId: number) => {
-        materials.value = await courseService.getCourseMaterials(courseId)
-    }
-
-    const getCachedTopic = (materialsId: number) => {
-        for (const section of materials.value) {
-            for (const t of section.topics_of_this_section) {
-                if (t.id === materialsId)
-                    return t
-            }
-        }
-
-        return null
-    }
-
-    const loadMaterialsContent = async (materialsId: number) => {
-        const topic: SectionTopic | null = getCachedTopic(materialsId)
-        if (!topic)
-            return null
-
-        const content: TopicContent = await courseService.getTopicMaterials(materialsId)
-        topic.content = content
-        return content
-    }
-
-    const materialsAlreadyLoaded = computed(() =>  materials.value.length > 0)
-
     const clearCurrentCourse = () => currentCourse.value = null 
     const clearCourseList = () => courses.value = [] 
     const clearEnrollmentSet = () => enrolledIds.clear() 
-    const clearMaterials = () => materials.value = []
 
     const toggleCourseLoading = async (func: (...params: any) => Promise<any>, ...params: any) => {
         await loaderFactory(func, courseLoading, ...params)()
@@ -96,23 +70,19 @@ export const useCoursesStore = defineStore('courses', () => {
 
     return { 
         courses, 
-        materials,
+        courseBooks,
+        booksFailed,
         currentCourse, 
         courseLoading,
-        materialsAlreadyLoaded,
         loadCurrentCourse,
         loadCourseStats,
         loadAllCourses,
         loadEnrolledCourses,
-        loadMaterials,
-        loadMaterialsContent,
-        getCachedTopic,
         enrollToCourse,
         isEnrolled,
         clearCurrentCourse,
         clearCourseList,
         clearEnrollmentSet,
-        clearMaterials,
         toggleCourseLoading
     }
 })

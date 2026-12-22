@@ -3,13 +3,11 @@ import { ref, watch, computed, onMounted } from 'vue'
 
 import { storeToRefs } from 'pinia'
 import { useCoursesStore } from '@/stores/courseStore'
-import { useThemeStore } from '@/stores/themeStore'
 import  useCourseDifficulty from '@/composables/courseDifficulty'
 import AppContainer from '../layout/AppContainer.vue'
 import IconTitle from '../ui/IconTitle.vue'
 import AppSectionTitle from '../ui/AppSectionTitle.vue'
 import BookIndex from './BookIndex.vue'
-import type { SectionMaterials, SectionMaterialsUI } from '@/types/courseTypes'
 import type { CourseGroupLeaderboardEntry } from '@/types/profileCourseProgressTypes'
 import { ConnectionError, NotFoundError, ServerError } from '@/errors/network'
 import AppPagination from '../ui/AppPagination.vue'
@@ -19,15 +17,11 @@ import { useUserStore } from '@/stores/userStore.ts'
 
 
 const courseStore = useCoursesStore()
-const { loadCourseStats, loadMaterials, loadMaterialsContent, getCachedTopic } = courseStore
-const { currentCourse, materials, materialsAlreadyLoaded } = storeToRefs(courseStore)
-const hasTextbook = ref(false)
+const { loadCourseStats } = courseStore
+const { currentCourse, courseBooks, booksFailed } = storeToRefs(courseStore)
 
 const userStore = useUserStore()
 const { user } = storeToRefs(userStore)
-
-const themeStore = useThemeStore()
-const { resolvedTheme } = storeToRefs(themeStore)
 
 const STATS_PER_PAGE = 10
 
@@ -92,10 +86,6 @@ function handlePeriodChange() {
     void handleStatLoad(1)
 }
 
-const materialsSections = ref<SectionMaterialsUI[]>([])
-const topicInnerHTML = ref<string | null>(null)
-const currentMaterialsId = ref<number | null>(null)
-
 const difficulty = useCourseDifficulty(currentCourse)
 const title = computed(() => currentCourse.value ? currentCourse.value.title : '')
 const description = computed(() => currentCourse.value ? currentCourse.value.description : '')
@@ -127,64 +117,13 @@ const handleStatLoad = async (page: number) => {
     }
 }
 
-const handleMaterialsLoad = async () => {
-    if (!currentCourse.value || materialsAlreadyLoaded.value) 
-        return
-
-    try {
-        await loadMaterials(currentCourse.value.id)
-    } catch (err) {
-        console.error(err)
-    }
-}
-
-const handleTopicLoad = async (materialsId: number) => {
-    const cached = getCachedTopic(materialsId)
-    currentMaterialsId.value = materialsId
-
-    if (cached && cached.content) {
-        topicInnerHTML.value = cached.content.content
-        return
-    }
-
-    try {
-        const loaded = await loadMaterialsContent(materialsId)
-        if (loaded) 
-            topicInnerHTML.value = loaded.content
-    } catch (err) {
-        console.error(err)
-    }
-}
-
-const toggleSection = async (sectionIndex: number) => {
-    const state = materialsSections.value[sectionIndex]?.open
-    if (state === undefined)
-        return
-
-    materialsSections.value[sectionIndex]!.open = !state
-}  
-
-const loadStatsAndMaterials = async (page: number) => await Promise.all([handleStatLoad(page), handleMaterialsLoad()])
-
-watch(materials, (sections: SectionMaterials[]) => {
-    materialsSections.value = sections
-    .map(section => {
-        return { 
-            ...section,
-            open: false,
-        }
-    })
-    .sort((sec1, sec2) => sec1.number - sec2.number)
-}, { immediate: true })
-
 // event listeners to reload statistics
-onMounted(async() => await loadStatsAndMaterials(statPage.value))
-watch(currentCourse, async() => await loadStatsAndMaterials(statPage.value))
+onMounted(async() => await handleStatLoad(statPage.value))
+watch(currentCourse, async() => await handleStatLoad(statPage.value))
 watch(statPage, async(page: number) => { await handleStatLoad(page) })
 
 // Consts for UI
 const blockStyle = "w-full mt-4 rounded-lg bg-gradient-to-r from-segment-begin to-segment-end"
-const materialsBaseStyle = "p-2 md:p-6 overflow-y-scroll max-h-[100dvh]"
 const skeletonBarStyle = "h-4 rounded-full bg-gray-500/40 animate-pulse"
 const skeletonWidths = [95, 90, 82, 72, 72, 65, 60, 40, 35, 25]
 </script>
@@ -323,46 +262,9 @@ const skeletonWidths = [95, 90, 82, 72, 72, 65, 60, 40, 35, 25]
         :course-id="currentCourse.id"
     />
 
-    <AppSectionTitle v-if="currentCourse" v-show="hasTextbook || materialsAlreadyLoaded || currentCourse.id === 22" title="Методические материалы" icon="materials">
-        <BookIndex class="mt-4" :course="currentCourse.id" @available="hasTextbook = $event" />
-        <div v-if="materialsAlreadyLoaded" :class="[blockStyle, 'flex']">
-            <div :class="[materialsBaseStyle, 'w-1/4']">
-                <!-- sections list -->
-                <ul> 
-                    <li v-for="(section, i) in materialsSections" :key="i" class="pb-2">
-                        <div 
-                            class="flex justify-between border-dashed border-t-2 border-text-main pt-2 cursor-pointer"
-                            @click="async () => await toggleSection(i)"
-                        >
-                            <span class="font-bold">{{ i + 1 }}. {{ section.section_name }}</span>
-                            <span class="text-lg">{{ section.open ? '-' : '+' }}</span>
-                        </div>
-                        <!-- topics list -->
-                        <ul v-if="section.open">
-                            <li 
-                                v-for="topic in section.topics_of_this_section" :key="topic.id" 
-                                class="pl-2 md: pl-8 cursor-pointer hover:bg-course-card-begin"
-                                @click="async () => handleTopicLoad(topic.id)"
-                            >
-                                > <span :class="topic.id === currentMaterialsId ? 'underline' : ''">
-                                    {{ topic.topic_name }}
-                                </span> 
-                            </li>
-                        </ul>
-                    </li>
-                </ul>
-            </div>
-            <div
-                v-if="topicInnerHTML" 
-                :class="[
-                    materialsBaseStyle,
-                    'w-3/4 html-links md:max-w-none break-all',
-                    resolvedTheme === 'dark' ? 'md:prose md:prose-invert' : 'md:prose'
-                ]"
-                v-html="topicInnerHTML"
-            ></div>
-            <p v-else class="m-auto italic">[Выберите раздел с материалами]</p>
-        </div>
+    <AppSectionTitle v-if="courseBooks.length || booksFailed" id="materials" title="Методические материалы" icon="materials">
+        <p v-if="booksFailed" role="alert">Не удалось загрузить список учебников курса.</p>
+        <BookIndex v-else class="mt-4" :entries="courseBooks" />
     </AppSectionTitle>
 </AppContainer>
 </template>
@@ -372,19 +274,5 @@ const skeletonWidths = [95, 90, 82, 72, 72, 65, 60, 40, 35, 25]
 :deep(code) {
     color: #ffffff !important;
     text-shadow: none !important;
-}
-
-:deep(.prose table) {
-    width: auto;
-}
-
-:deep(.prose tr),
-:deep(.prose td) {
-    border: 1px solid rgba(0, 0, 0, 1);
-}
-
-:deep([data-theme="dark"] .prose tr),
-:deep([data-theme="dark"] .prose td) {
-    border: 1px solid rgba(255, 255, 255, 1);
 }
 </style>

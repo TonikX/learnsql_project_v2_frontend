@@ -2,7 +2,7 @@ import apiClient from '@/api/client'
 
 import { type AxiosInstance } from 'axios'
 
-import type { Course, SectionMaterials, TopicContent } from '@/types/courseTypes'
+import type { Course } from '@/types/courseTypes'
 import type { StudentCourse, PaginatedStudentCourses } from '@/types/courseTypes'
 import type { CourseGroupLeaderboardEntry, CourseGroupStatsResponse, CourseProgressCard, CourseProgressResponse } from '@/types/profileCourseProgressTypes'
 
@@ -50,16 +50,6 @@ class CourseService {
             return { scope: 'group', leaderboard: group.leaderboard }
 
         return { scope: 'all_participants', leaderboard: response.data.tabs.all_participants.leaderboard }
-    }
-
-    async getCourseMaterials(courseId: number): Promise<SectionMaterials[]> {
-        const response = await this.api.get<SectionMaterials[]>(`/api/sectionsofmethodologicalmaterials/${courseId}/`)
-        return response.data
-    }
-
-    async getTopicMaterials(materialsId: number): Promise<TopicContent> {
-        const response = await this.api.get<TopicContent>(`/api/topicsofsection/detail/${materialsId}`)
-        return response.data
     }
 
     async getStudentCourses(): Promise<StudentCourse[]> {
