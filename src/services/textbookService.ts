@@ -58,6 +58,13 @@ export function bookLink(course: number, book: number, lesson?: number) {
     return { name: 'course-textbook', params: { course, book, lesson } }
 }
 
+export function materialsLink(books: BookEntry[]) {
+    const first = books[0]
+    if (!first) return null
+    if (books.length === 1) return bookLink(first.course_id, first.book_id)
+    return { name: 'details', params: { course_id: first.course_id }, hash: '#materials' }
+}
+
 export async function catalogue(course?: number) {
     return (await apiClient.get<BookEntry[]>(course ? `/api/courses/${course}/textbooks/` : '/api/textbooks/')).data
 }

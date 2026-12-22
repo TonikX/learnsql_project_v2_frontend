@@ -1,8 +1,29 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import apiClient from '@/api/client'
-import { runPractice } from './textbookService'
+import { materialsLink, runPractice } from './textbookService'
 
 vi.mock('@/api/client', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
+
+describe('Методические материалы курса', () => {
+    const legacy = { course_id: 22, course_title: 'SELECT', book_id: 0, title: 'Методические материалы' }
+    const named = { ...legacy, book_id: 4, title: 'Запросы' }
+
+    it('не показывает ссылку без материалов', () => {
+        expect(materialsLink([])).toBeNull()
+    })
+
+    it.each([legacy, named])('открывает единственный учебник с ID $book_id', book => {
+        expect(materialsLink([book])).toMatchObject({
+            name: 'course-textbook', params: { course: 22, book: book.book_id },
+        })
+    })
+
+    it('показывает выбор всех связанных учебников', () => {
+        expect(materialsLink([legacy, named])).toEqual({
+            name: 'details', params: { course_id: 22 }, hash: '#materials',
+        })
+    })
+})
 
 describe('Практика в учебнике', () => {
     afterEach(() => {
