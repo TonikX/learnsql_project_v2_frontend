@@ -45,6 +45,7 @@ export interface OutlineItem {
     title: string
     section: string
     section_id: number
+    can_track: boolean
     completed: boolean
 }
 

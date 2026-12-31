@@ -56,7 +56,7 @@ function resize(event: Event) {
             :srcdoc="head + body" class="my-4 w-full rounded-md bg-white p-2" @load="resize"></iframe>
         <p v-else-if="body === ''">Текст урока пока не добавлен.</p>
         <p v-else-if="!error">Загрузка урока…</p>
-        <button v-if="body !== undefined" :disabled="saving" :aria-pressed="lesson.completed"
+        <button v-if="lesson.can_track && body !== undefined" :disabled="saving" :aria-pressed="lesson.completed"
             class="my-3 rounded-md border border-course-grid-stroke px-3 py-2 text-sm" @click="toggle">
             {{ lesson.completed ? '✓ Изучено · снять отметку' : 'Отметить как изученное' }}
         </button>
