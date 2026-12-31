@@ -19,7 +19,7 @@ const course = computed(() => Number(route.params.course || 22))
 const bookId = computed(() => route.params.book === undefined ? undefined : Number(route.params.book))
 const outline = ref<CourseBook>()
 const items = computed(() => outline.value?.lessons ?? book.value?.lessons.map((lesson, i) => ({
-    id: i + 1, title: lesson.title, completed: false, section: '', section_id: 0,
+    id: i + 1, title: lesson.title, completed: false, can_track: false, section: '', section_id: 0,
 })) ?? [])
 const topic = computed(() => Number(route.params.lesson || items.value[0]?.id))
 const index = computed(() => items.value.findIndex(item => item.id === topic.value))
@@ -68,10 +68,10 @@ watch([course, bookId, retry], async ([id, bid], _, cleanup) => {
             <nav aria-label="Оглавление учебника" class="min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
                 <RouterLink to="/textbooks" class="accent text-sm">← Учебники по курсам</RouterLink>
                 <h1 class="my-2 text-xl font-bold">{{ outline?.title ?? 'Учебник SQL' }}</h1>
-                <RouterLink v-if="auth.isAuth" :to="'/courses/' + course + '/details'" class="accent text-sm hover:underline">
-                    К курсу «{{ outline?.course_title ?? 'Оператор SELECT' }}» ↗
+                <RouterLink v-if="outline" :to="'/courses/' + course + '/details'" class="accent text-sm hover:underline">
+                    К курсу «{{ outline.course_title }}» ↗
                 </RouterLink>
-                <div v-if="outline" class="my-3 text-sm">
+                <div v-if="current?.can_track" class="my-3 text-sm">
                     Изучено {{ count }} из {{ items.length }}
                     <progress class="block w-full" :value="count" :max="items.length || 1"></progress>
                 </div>

@@ -7,18 +7,23 @@ const props = defineProps<{ entries?: BookEntry[] }>()
 const auth = useAuthStore()
 const books = ref<BookEntry[]>([])
 const failed = ref(false)
+const loading = ref(false)
 
 watch(() => [props.entries, auth.isAuth], async (_, __, cleanup) => {
     let active = true
     cleanup(() => { active = false })
     books.value = []
     failed.value = false
+    loading.value = false
     if (props.entries || !auth.isAuth) return
+    loading.value = true
     try {
         const entries = await catalogue()
         if (active) books.value = entries
     } catch {
         if (active) failed.value = true
+    } finally {
+        if (active) loading.value = false
     }
 }, { immediate: true })
 </script>
@@ -32,7 +37,8 @@ watch(() => [props.entries, auth.isAuth], async (_, __, cleanup) => {
             <strong class="my-2 block text-lg">{{ book.title }}</strong>
             <span class="underline underline-offset-4">Открыть учебник →</span>
         </RouterLink>
-        <RouterLink v-if="!entries && !books.length" to="/textbook"
+        <p v-if="loading" role="status">Загрузка учебников…</p>
+        <RouterLink v-else-if="!entries && !failed && !books.length" to="/textbook"
             class="rounded-lg border border-course-grid-stroke bg-course-grid p-4 hover:border-current">
             <span class="block text-sm">Открытый учебник · 15 уроков</span>
             <strong class="my-2 block text-lg">SQL · Оператор SELECT</strong>
